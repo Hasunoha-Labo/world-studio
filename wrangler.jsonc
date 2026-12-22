@@ -1,0 +1,38 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "world-studio-local",
+  "main": "site/worker.mjs",
+  // The workerd runtime bundled with the pinned wrangler (4.163.0) supports dates up to 2026-11-16.
+  "compatibility_date": "2026-11-16",
+  // Runs before `wrangler dev` and `wrangler deploy` (including --dry-run), so site/dist/ is never stale.
+  "build": {
+    "command": "python3 world/build.py --web",
+    "watch_dir": "world",
+  },
+  "assets": {
+    "directory": "./site/dist/",
+    // Only the API reaches the Worker first; the page is served without invoking it.
+    "run_worker_first": ["/api/*"],
+    // Any path that matches no file falls through to the Worker, which answers 404.
+    "not_found_handling": "none",
+    "html_handling": "auto-trailing-slash",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "world-studio-local",
+      // Placeholder until the owner creates the database. It is not left out on purpose:
+      // without an id, `wrangler deploy` would create an empty database by itself.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "site/migrations",
+    },
+  ],
+  // Off on purpose. Workers Logs is on by default for new Workers, and its invocation logs can keep
+  // the visitor's address (cf-connecting-ip) and user agent. The shelf stores neither.
+  "observability": { "enabled": false },
+  "send_metrics": false,
+  "workers_dev": false,
+  "preview_urls": false,
+  // Secrets (never written here): POST_CODE and ADMIN_KEY. They are not declared in `secrets.required`,
+  // because a site without POST_CODE is a valid state: the shelf is closed for new works.
+}

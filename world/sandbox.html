@@ -1,0 +1,21 @@
+<dialog id="project" tabindex="-1">
+ <form method="dialog"><strong>つくった世界の保存</strong><button aria-label="閉じる">×</button></form>
+ <div id="projectBody">
+ <p>つくった建物、地面、高さを保存します。ゲームの本編やセーブデータは変わりません。<span id="keeps"></span></p>
+ <div class="fileActions"><button id="save">ファイルに保存</button><button id="open">ファイルから読む</button><input id="import" hidden type="file" accept=".json,application/json"/></div>
+ <p>読みこんだあとも、「1つもどす」を1回おすと、読みこむ前にもどります。</p>
+ <details><summary>ファイルを使えないとき</summary>
+  <p>下の文字をぜんぶコピーして、どこかに取っておいてください。次に来たとき、ここにはりつけると読めます。</p>
+  <textarea id="json" aria-label="つくった世界の文字" rows="4" spellcheck="false"></textarea>
+  <div class="fileActions"><button id="read">はりつけた文字を読む</button></div>
+ </details>
+ <div id="leftover" hidden>
+  <p>前につくったもので、いまの画面では開けないものが、この端末に残っています。地図が新しくなったのかもしれません。</p>
+  <div class="fileActions"><button id="leftSave">それをファイルに保存</button><button id="leftDrop">それを消す</button></div>
+  <div id="leftSure"></div>
+ </div>
+ <div class="fileActions"><button id="reset">ぜんぶ消して、はじめの地図にする</button></div>
+ <div id="resetSure"></div>
+ </div>
+ <output id="error" role="alert"></output>
+</dialog>

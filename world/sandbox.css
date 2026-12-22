@@ -1,0 +1,232 @@
+#studio {
+  padding: 11px 15px;
+  background: #125450;
+  color: white;
+  font-size: 13px;
+}
+@media (hover: hover) {
+  #studio:hover {
+    background: #0b7869;
+  }
+}
+.editing #gl {
+  cursor: crosshair;
+}
+.editing.moving #gl {
+  cursor: grab;
+}
+.editing header {
+  padding: 7px 11px;
+  pointer-events: none;
+}
+.editing header strong {
+  color: #0c7068;
+}
+#ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+}
+#ink path {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+/* What an undo or a redo changed: a full line round what came, a broken one round what went. */
+#ink #trace {
+  stroke: #fff;
+  stroke-width: 3.5;
+  filter: drop-shadow(0 0 1.5px #0c302f) drop-shadow(0 0 1.5px #0c302f);
+}
+#ink #trace.went {
+  stroke: #ffb35c;
+  stroke-dasharray: 7 6;
+}
+#ink #brush {
+  fill: #ffe87144;
+  stroke: #ffe984;
+  stroke-width: 2;
+}
+#notice,
+.fileActions,
+#project form {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+#history {
+  padding: 4px;
+}
+:where(#top .strip, #steps, #modes, #stampBar, #playHead, #project) button {
+  font-size: 13px;
+  border-radius: 11px;
+  min-height: 34px;
+  padding: 4px 11px;
+}
+#project form button {
+  font-size: 21px;
+  line-height: 1;
+  width: 34px;
+  padding: 0;
+}
+#steps {
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+}
+#steps button {
+  display: grid;
+  justify-items: center;
+  font-size: 11px;
+  line-height: 1.1;
+  padding: 2px 6px;
+}
+#steps b {
+  font-size: 19px;
+  line-height: 0.95;
+}
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
+}
+#notice {
+  background: #0c302fed;
+  color: white;
+  font-size: 12px;
+  border-radius: 11px;
+  width: max-content;
+  max-width: 100%;
+  padding: 7px 12px;
+  text-align: center;
+}
+#count {
+  white-space: nowrap;
+  border-left: 1px solid #88a5a5;
+  padding-left: 10px;
+  margin-left: 7px;
+  color: #a5f0d9;
+}
+#tools > .strip:not(nav) {
+  padding: 6px;
+}
+#palette button:not([hidden]) {
+  border-radius: 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  padding: 6px 2px;
+  min-width: 0;
+  width: clamp(41px, 6.55vw, 68px);
+}
+#palette svg,
+#palette img {
+  display: block;
+  width: 32px;
+  height: 30px;
+  object-fit: cover;
+}
+#palette img {
+  clip-path: polygon(50% 10%, 100% 36%, 100% 65%, 50% 91%, 0 65%, 0 36%);
+  filter: brightness(1.22);
+}
+#palette select {
+  padding: 0 22px 0 6px;
+  font-size: 13px;
+  border-left: 1px solid #d6dfdd;
+  border-radius: 0;
+}
+#project {
+  width: min(420px, 95%);
+  color: #133e42;
+  border: none;
+  border-radius: 20px;
+  box-shadow: 0 10px 70px #123b3999;
+}
+#project::backdrop {
+  background: #092e3280;
+}
+#project form {
+  flex: none;
+  justify-content: space-between;
+  padding: 14px 14px 0 20px;
+  font-size: 17px;
+}
+#projectBody {
+  padding: 0 20px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#project p {
+  font-size: 13px;
+  color: #416261;
+}
+#project textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #bdd0cf;
+  border-radius: 8px;
+  padding: 8px;
+  /* 16px: a smaller field makes iOS Safari zoom the page when it is tapped. */
+  font: 16px monospace;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#project .fileActions {
+  gap: 6px;
+}
+#project button {
+  background: #e8f2ee;
+}
+@media (hover: hover) {
+  #project button:hover {
+    background: #d7ece7;
+  }
+}
+#project #save,
+#project #read {
+  background: #125450;
+  color: white;
+}
+#project #leftover {
+  margin: 8px 0 16px;
+  padding: 2px 12px 12px;
+  border-radius: 12px;
+  background: #f0f6f4;
+}
+#project #leftover > .fileActions button {
+  background: white;
+}
+#project :is(#reset, #leftDrop) {
+  color: #a24225;
+  margin-left: auto;
+}
+#palette #amount {
+  min-width: 78px;
+}
+#palette.terrain button {
+  width: clamp(58px, 7.5vw, 78px);
+}
+#altitude {
+  position: absolute;
+  background: #113738ed;
+  border: 1px solid #fff6;
+  color: #fff;
+  padding: 5px 9px;
+  line-height: 1.25;
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  border-radius: 9px;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+}
+#altitude.steep {
+  background: #913c19;
+}

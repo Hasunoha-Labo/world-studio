@@ -1,0 +1,46 @@
+# World Studio
+
+English · [日本語](README.ja.md) · [goccha-v2](https://github.com/Hasunoha-Labo/goccha-v2)
+
+World Studio is the terrain and building editor we are developing for goccha-v2, a voxel simulation adventure built around a world model. We also want people making their first game to use the same tools. Build a room, place something for a friend to find, then see where they walked and revise the design.
+
+## Open the editor offline
+
+With Git and Python 3.11 or newer, run
+
+```sh
+git clone https://github.com/Hasunoha-Labo/world-studio.git
+cd world-studio
+python3 world/build.py
+```
+
+Open **world/Goccha-Build.html** in a browser with WebGL. The interface is in Japanese. The build includes the terrain from [data.json](world/data.json), so you can start without installing goccha-v2, Node.js or a server.
+
+1. Edit a building and open **作品** to turn it into a playable creation.
+2. Add up to three things to find. Choose **あそぶ** to try the route from outside the building.
+3. Check the path and the taps that went nowhere. Move a wall or an entrance and try again.
+
+The browser keeps work in progress locally. Export a file to keep a separate copy. The online sharing shelf is unavailable in the offline build.
+
+## Build and test the web version
+
+Use Node.js 26 and npm alongside Python. Run these commands from the repository root.
+
+```sh
+npm ci
+npx playwright install chromium
+npm test
+```
+
+This builds the offline pages and web files, runs the API tests against local services and checks that the pages load. Use `npm run test:editor` for the full browser suite. The web build writes to `site/dist/`.
+
+| Source | Purpose |
+| --- | --- |
+| [building.js](world/building.js) and [terrain.js](world/terrain.js) | Edit structures and terrain. |
+| [studio-play.js](world/studio-play.js) | Stage a creation and record the visitor's path. |
+| [work.mjs](world/shared/work.mjs) | Validate creations and play records in the client and the Worker. |
+| [site](site/) | Serve the sharing API with a Cloudflare Worker and D1. |
+
+This snapshot comes from `38a790c`. It includes the editor, a prepared world, the sharing service and its [database migration](site/migrations/0001_shelf.sql). The configuration uses a placeholder database ID. No live service, credentials, deployment routes or exhibit machine setup are included.
+
+[Try a route selection example](https://github.com/Hasunoha-Labo/research/tree/main/world-studio)

@@ -1,0 +1,425 @@
+/* The mode switch, the works button, playing a work, and the works dialog. */
+#modes,
+#stampBar,
+#playHead,
+#playGoals {
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+}
+:is(#modes, #playHead, #playGoals),
+#stampBar:not([hidden]) {
+  display: flex;
+}
+:is(#modes, #steps, #history, #stampBar, #playHead) button {
+  min-width: 44px;
+  min-height: 44px;
+}
+#modes button {
+  min-width: 58px;
+}
+#playHead {
+  gap: 12px;
+  padding-left: 14px;
+}
+#playHead div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+#playHead strong,
+#playHead span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#playHead span {
+  font-size: 11px;
+  color: #496863;
+}
+#playHead #playQuit,
+#stampBar #stampCancel {
+  background: #e8f2ee;
+}
+#stampBar #stampTurn {
+  background: #def3e9;
+  color: #07645c;
+}
+#stampBar :is(#stampPut, #stampSee) {
+  background: #125450;
+  color: white;
+}
+#stampBar #stampSee {
+  background: #ffe9b8;
+  color: #0c302f;
+}
+#stampBar #stampPut[aria-disabled='true'] {
+  background: #d5dfdc;
+  color: #5b706d;
+}
+#playGoals {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+}
+#playGoals span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px 3px 5px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+#playGoals .found {
+  background: #124244;
+  color: white;
+}
+#playGoals svg,
+#works .chips svg {
+  width: 28px;
+  height: 26px;
+  flex: none;
+}
+/* A dialog hangs from a line near the top of the screen: it grows downwards only, so what is in it
+   stays in its place. */
+#works,
+#project {
+  --high: max(8px, (100dvh - 640px) / 3);
+  max-height: calc(100dvh - var(--high) - 8px);
+  margin: var(--high) auto auto;
+  padding: 0;
+  overflow: hidden;
+}
+#works {
+  width: min(480px, calc(100% - 16px));
+  color: #133e42;
+  border: none;
+  border-radius: 20px;
+  box-shadow: 0 10px 70px #123b3999;
+}
+:is(#works, #project)[open] {
+  display: flex;
+  flex-direction: column;
+}
+#works::backdrop {
+  background: #092e3280;
+}
+#worksHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 4px 16px;
+  font-size: 17px;
+}
+#worksTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#worksBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* As large as two fingers have made it (reading.js). */
+#worksBody > *,
+#projectBody > * {
+  zoom: var(--text, 1);
+}
+#works button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 15px;
+  white-space: normal;
+  background: #e8f2ee;
+}
+@media (hover: hover) {
+  #works button:hover {
+    background: #d7ece7;
+  }
+}
+#works button.main {
+  background: #125450;
+  color: white;
+}
+#works button.danger {
+  color: #a24225;
+}
+#works button:is([aria-pressed='true'], .on) {
+  background: #124244;
+  color: white;
+}
+#worksHead button {
+  padding: 0;
+  font-size: 26px;
+  line-height: 1;
+  background: none;
+}
+#worksBack {
+  margin-left: -10px;
+}
+#works :is(input, select) {
+  width: 100%;
+  max-width: none;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 10px;
+  /* 16px: a smaller field makes iOS Safari zoom the page when it is tapped. */
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  color: inherit;
+  background-color: white;
+  border: 1px solid #bdd0cf;
+  border-radius: 10px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#works select {
+  padding-right: 24px;
+}
+#works p {
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+/* What the page says stands at the foot, with a colour of its own. */
+#worksSay,
+#error {
+  display: block;
+  flex: none;
+  max-height: 45dvh;
+  overflow-y: auto;
+  font-size: calc(14px * var(--text, 1));
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  color: #a24225;
+}
+:is(#worksSay, #error):not(:empty) {
+  padding: 8px 16px 10px;
+  background: #fbeee9;
+}
+#worksSay.good:not(:empty) {
+  color: #07645c;
+  background: #def3e9;
+}
+#worksSay.hint:not(:empty) {
+  background: #f0f6f4;
+}
+#works .hint,
+#works small {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #416261;
+}
+#works .note {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f0f6f4;
+}
+#works .tabs,
+#works .pager,
+#works .link {
+  display: flex;
+  gap: 4px;
+}
+#works .tabs {
+  padding: 4px;
+  border-radius: 15px;
+  background: #e8f2ee;
+}
+#works :is(.tabs, .pager) button {
+  flex: 1;
+  padding: 8px 4px;
+}
+#works .tabs button:not([aria-pressed='true']) {
+  background: none;
+}
+#works .link input {
+  flex: 1;
+  min-width: 0;
+}
+#works .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 650;
+}
+#works .chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#works .chips button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 8px;
+}
+#works .chips small {
+  color: inherit;
+  opacity: 0.8;
+}
+/* A question before something is taken away (question, in bars.js). */
+.sure {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sure:has(p) {
+  padding: 10px;
+  border-radius: 12px;
+  background: #fbeee9;
+}
+.sure p {
+  margin: 0;
+}
+/* Always as wide as it is at first: the answer that takes something away stays at its own end when
+   the text is made larger. */
+.sure .answers {
+  display: flex;
+  gap: 8px;
+  zoom: calc(1 / var(--text, 1));
+}
+#project .sure {
+  margin-top: 8px;
+}
+:is(#works, #project) .sure button {
+  min-height: 44px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+:is(#works, #project) .sure button:not(.stay) {
+  flex: 0 0 72px;
+}
+:is(#works, #project) .sure .stay {
+  flex: 1;
+}
+:is(#works, #project) .sure:has(.danger) .stay {
+  background: #125450;
+  color: white;
+}
+:is(#works, #project) .sure .danger {
+  background: white;
+  color: #a24225;
+}
+#works .plan {
+  display: block;
+  align-self: center;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+#works .card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  text-align: left;
+}
+#works .card .plan {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  background: #a9cf8c;
+}
+#works .card > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#works .card span span {
+  font-size: 12px;
+  font-weight: 500;
+  color: #416261;
+}
+#works .card .tag {
+  color: #07645c;
+  font-weight: 650;
+}
+#works .about {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+#works .about .plan {
+  flex: none;
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+  background: #a9cf8c;
+}
+#works .about div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Under a sideways phone's keyboard little more than one row is left: a field and its name stand
+   side by side. */
+@media (max-height: 480px) {
+  #works label.field {
+    display: grid;
+    grid-template-columns: 6.5em 1fr;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  #works label.field small {
+    grid-column: 1 / -1;
+  }
+}
+
+#works .sideways {
+  display: none;
+}
+@media (max-height: 480px) and (orientation: landscape) and (pointer: coarse) {
+  #works .sideways {
+    display: block;
+  }
+}
+/* The strip a keyboard leaves (typing.js): the field, its name and the answer, and nothing else. */
+#works.typing {
+  position: fixed;
+  inset: var(--seen-top) 0 auto;
+  margin: 0 auto;
+  max-height: var(--seen-height);
+  border-radius: 0 0 14px 14px;
+}
+#works.typing > #worksHead,
+#works.typing > #worksBody > :not(.typed),
+#works.typing .typed small {
+  display: none;
+}
+#works.typing > #worksBody > * {
+  zoom: 1;
+}
+#works.typing > #worksSay {
+  /* Whatever room it kept as a dialog: the strip has none to spare. */
+  min-height: 0 !important;
+  font-size: 14px;
+  padding-block: 0 3px;
+}
+#works.typing > #worksBody {
+  gap: 2px;
+  padding: 3px 10px;
+}

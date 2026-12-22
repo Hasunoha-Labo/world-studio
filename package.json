@@ -1,0 +1,22 @@
+{
+  "name": "world-studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "python3 world/build.py",
+    "build:web": "python3 world/build.py --web",
+    "dev": "wrangler dev --local",
+    "test": "npm run build && npm run build:web && node --test \"site/test/*.test.mjs\" && playwright test --grep @smoke",
+    "test:editor": "npm run build && npm run build:web && playwright test"
+  },
+  "devDependencies": {
+    "@ast-grep/cli": "^0.51.4",
+    "@playwright/test": "1.65.1",
+    "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
+    "esbuild": "0.28.2",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.98.0",
+    "secretlint": "^14.1.0",
+    "wrangler": "4.163.0"
+  }
+}
