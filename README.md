@@ -4,7 +4,19 @@ English · [日本語](README.ja.md) · [goccha-v2](https://github.com/Hasunoha-
 
 World Studio is the terrain and building editor we are developing for goccha-v2, a voxel simulation adventure built around a world model. We also want people making their first game to use the same tools. Build a room, place something for a friend to find, then see where they walked and revise the design.
 
-## Open the editor offline
+## Try the editor
+
+[Download the offline preview (HTML, about 3.1 MB)](https://github.com/Hasunoha-Labo/world-studio/releases/download/offline-2026-12-23/Goccha-Build.html?download=1)
+
+Open **Goccha-Build.html** in a browser with WebGL. The interface is in Japanese. The file includes the terrain, so you can play without installing goccha-v2 or any development tools.
+
+1. Edit a building and open **作品** to turn it into a playable creation.
+2. Add up to three things to find. Choose **あそぶ** to try the route from outside the building.
+3. Check the path and the taps that went nowhere. Move a wall or an entrance and try again.
+
+The browser keeps work in progress locally. Export a file to keep a separate copy. The online sharing shelf is unavailable in the offline build.
+
+## Build the offline version from source
 
 With Git and Python 3.11 or newer, run
 
@@ -14,13 +26,7 @@ cd world-studio
 python3 world/build.py
 ```
 
-Open **world/Goccha-Build.html** in a browser with WebGL. The interface is in Japanese. The build includes the terrain from [data.json](world/data.json), so you can start without installing goccha-v2, Node.js or a server.
-
-1. Edit a building and open **作品** to turn it into a playable creation.
-2. Add up to three things to find. Choose **あそぶ** to try the route from outside the building.
-3. Check the path and the taps that went nowhere. Move a wall or an entrance and try again.
-
-The browser keeps work in progress locally. Export a file to keep a separate copy. The online sharing shelf is unavailable in the offline build.
+The build embeds the terrain from [data.json](world/data.json) in `world/Goccha-Build.html`.
 
 ## Build and test the web version
 
