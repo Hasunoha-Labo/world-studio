@@ -20,7 +20,12 @@ The browser keeps work in progress locally. Export a file to keep a separate cop
 
 ## Walk through your land in the game
 
-If you changed only the ground and its height, you can walk through the world in [goccha-v2](https://github.com/Hasunoha-Labo/goccha-v2). Open **保存・読みこみ** (save and load) and choose **ファイルに保存** (save to a file). In the game, choose **ニューゲーム** (new game), then **描いた地図** (drawn map).
+You can walk through a world without rooms in [goccha-v2](https://github.com/Hasunoha-Labo/goccha-v2). The preview starts with an inn that has rooms, so clear it before you draw.
+
+1. Open **保存・読みこみ** (save and load) and choose **ぜんぶ消して、はじめの地図にする** (clear everything and return to the first map). This removes the inn and anything you have made. To keep your work, choose **ファイルに保存** (save to a file) first.
+2. Lay a road, raise the ground, or place trees and fences.
+3. Open **保存・読みこみ** again and choose **ファイルに保存**.
+4. In the game, choose **ニューゲーム** (new game), then **描いた地図** (drawn map), and pick the map you saved.
 
 The game cannot open worlds with rooms yet. We are working on rooms built with the game's own furniture and exteriors, and on letting players enter those houses in the game.
 
