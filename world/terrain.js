@@ -5,7 +5,7 @@ const STRIDE = W + 1,
   MAX_CORNERS = 16384
 const raised = new Map(),
   dirtyHeight = new Set()
-const sculptTools = new Set(['raise', 'lower', 'level', 'ramp', 'unearth'])
+const sculptTools = new Set(['raise', 'lower', 'level', 'ramp'])
 let baseHeights,
   planHeights,
   sculpt = false
@@ -26,7 +26,8 @@ function protectedCorner(j, layout = draft) {
   for (let b = max(z - 1, 0); b <= min(z, H - 1); b++)
     for (let a = max(x - 1, 0); a <= min(x, W - 1); a++) {
       const i = cell(a, b)
-      if (fixed.has(i) || (layout.get(i) ?? 0) >= 8) return true
+      if (fixed.has(i) || (layout.get(i) ?? 0) >= 8 || (ROOM_MEASURES && layout === draft && hasBuildingCell(i)))
+        return true
     }
   return false
 }
@@ -74,19 +75,23 @@ function cornerEdit(j, v) {
     return
   }
   if (!raised.has(j) && raised.size >= MAX_CORNERS && v !== baseHeights[j]) {
-    stroke.message = '高さを変えられるのは、ここまでです。どこかを「けしゴム」で消してね'
+    stroke.message = '高さを変えられるのは、ここまでです。先に、高さを変えた所を「けしゴム」で消してね'
     return
   }
-  if (!stroke.levels.has(j)) stroke.levels.set(j, raised.get(j))
+  const prev = raised.get(j)
+  if (!stroke.levels.has(j)) stroke.levels.set(j, prev)
   writeHeight(j, clamp(v, 0, HEIGHT_LIMIT))
+  if (ROOM_MEASURES && !savingWorldFits()) {
+    writeHeight(j, prev)
+    stroke.message = WORLD_FULL_MSG
+  }
 }
 function heightPaint(i) {
   for (const j of corners(i)) {
     // Adjacent brush samples share corners. Apply the step only once per gesture.
     if (stroke.levels.has(j)) continue
     let v = planHeights[j]
-    if (tool === 'unearth') v = baseHeights[j]
-    else if (tool === 'level') v = stroke.reference
+    if (tool === 'level') v = stroke.reference
     else v += stroke.amount * (tool === 'raise' ? 1 : -1)
     if (v < 0) stroke.message = 'これより低くはできません'
     if (v > HEIGHT_LIMIT) stroke.message = '6 m より高くはできません'
@@ -140,7 +145,6 @@ function heightHint() {
     lower: 'なぞった所を低くする',
     level: 'おしはじめた所と同じ高さにする',
     ramp: '高い所から低い所へ、まっすぐなぞる',
-    unearth: 'なぞった所を、はじめの高さにする',
   }
   if (hover === null) return hints[tool] + '・オレンジ色の坂は歩けない・' + say.turn
   if (corners(hover).every((j) => protectedCorner(j))) return 'ここは高さを変えられません。建物や入口、置いた物の下です'
@@ -149,10 +153,10 @@ function heightHint() {
     : hints[tool] + '・オレンジ色の坂は歩けない'
 }
 function totalChanges() {
-  return draft.size + raised.size
+  return (ROOM_MEASURES ? savingChangedCellCount() : draft.size) + raised.size
 }
 function activeTerrain() {
-  return sculpt && sculptTools.has(tool) && !original
+  return sculpt && !building && !erasing && sculptTools.has(tool) && !original
 }
 function setPalette(on) {
   if (stroke) return
@@ -168,7 +172,8 @@ function setPalette(on) {
 }
 // Intersect the sight line with the front-most terrain triangle. Split the ray
 // at cell edges and NW-SE diagonals, where the elevation gradient changes.
-function pickGround(px, py) {
+// `field`: the heights to go by, where they are not those of now.
+function pickGround(px, py, field = heights) {
   const { x, z, span, p } = camera
   function at(h) {
     const [dx, dz] = delta(px - width / 2, py - height / 2 + ((h * step - focusY()) * cos(p) * height) / span)
@@ -189,7 +194,7 @@ function pickGround(px, py) {
   for (const t of times) {
     const u = a + (c - a) * t,
       v = b + (d - b) * t
-    const next = (1 - t) * HEIGHT_LIMIT * step - elevation(u, v)
+    const next = (1 - t) * HEIGHT_LIMIT * step - elevation(u, v, field)
     if (next <= 1e-7) {
       const f = gap > 0 ? last + ((t - last) * gap) / (gap - next) : t
       const tx = a + (c - a) * f,

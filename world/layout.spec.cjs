@@ -151,7 +151,7 @@ for (const [size, screen] of LAYOUT_SIZES) {
       await says(v.works.getByRole('status'), 'この端末に残しました')
       await v.fits('a work')
       await chooseAt('end', 'この端末から消す')
-      await says(v.works.locator('.sure'), '消すと、もとにもどせません')
+      await says(v.works.locator('.sure'), 'このページを閉じるまではもどせます')
       await v.fits('delete it?')
       await v.choose('やめておく')
       await v.choose('みんなの歩き方を見る')
@@ -290,7 +290,7 @@ for (const [size, screen] of LAYOUT_SIZES) {
         await v.press('置くのをやめる')
         await v.fits(name + ', not placed')
         await v.press('作品')
-        await v.hit(v.works.locator('.card').first())
+        await v.hit(v.works.locator('.card:not(.gone)').first())
         await v.choose('この端末から消す')
         await v.choose('消す')
       }

@@ -50,6 +50,12 @@
   stroke: #ffe984;
   stroke-width: 2;
 }
+#ink #roomShift {
+  stroke: #63e6be;
+  stroke-width: 3;
+  stroke-dasharray: 6 5;
+  filter: drop-shadow(0 0 1.5px #0c302f);
+}
 #notice,
 .fileActions,
 #project form {
@@ -80,7 +86,7 @@
 #steps button {
   display: grid;
   justify-items: center;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.1;
   padding: 2px 6px;
 }

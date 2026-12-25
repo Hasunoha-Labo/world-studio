@@ -92,8 +92,8 @@ describe('condition 1: only what work.mjs accepts, as work.mjs returns it', () =
       // The page can read what it gets back.
       assert.deepEqual(parseWork(stored), { work: { ...parsed, parent: null } })
       const listed = works.find((w) => w.id === id)
-      const { note: _note, ...withoutNote } = stored
-      if (listed) assert.deepEqual(listed, withoutNote)
+      // Whole, with everything the visitor wrote: whoever looks through the shelf reads it there.
+      if (listed) assert.deepEqual(listed, stored)
     })
     assert.doesNotMatch(await shelf.dump(), /sentinel/)
   })
@@ -492,8 +492,12 @@ describe('the shelf', () => {
       remove('zzzzzzzz', ADMIN),
     ])
     for (const a of gone) assert.deepEqual(refusal(a), [404, { error: 'missing' }])
-    // The answer to the first request may have been lost: asking again is fine. The row stays.
+    // The answer to the first request may have been lost: asking again is fine. The row stays, and is not
+    // written again: a trigger of the database would refuse it.
+    const db = await shelf.database()
+    await db.prepare("CREATE TRIGGER once BEFORE UPDATE ON works BEGIN SELECT RAISE(ABORT, 'written again'); END").run()
     assert.equal((await remove(mine.id, mine.key)).status, 204)
+    assert.equal((await remove(other.id, ADMIN)).status, 204)
     assert.ok((await shelf.dump()).includes(mine.id))
   })
 

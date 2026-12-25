@@ -18,7 +18,7 @@ const COMPAT = '__compat'
 const TABLE = here + 'compat.json'
 const read = (name) => readFileSync(here + name, 'utf8')
 const files = (end) => readdirSync(here).filter((name) => name.endsWith(end) && !name.startsWith('Goccha-'))
-const SCRIPTS = [...files('.js'), 'shared/work.mjs']
+const SCRIPTS = [...files('.js'), 'shared/work.mjs', 'shared/exterior.mjs', 'shared/building.mjs']
 const MARKUP = files('.html').filter((name) => !/region|inline/.test(name))
 
 export const table = () => JSON.parse(read('compat.json'))
@@ -174,6 +174,8 @@ function lookUp(data) {
         ...below('javascript.builtins', [a, a + '_static'], 3),
         ...one(['javascript', 'functions', a]),
       ]
+      // Function.prototype / Object.prototype is ES1, listed under Function.prototype in MDN.
+      if (!found.length && a === 'prototype') return one(['javascript', 'builtins', 'Function'])
       // The constants of WebGL are not listed one by one.
       return found.length || !/^[A-Z][A-Z0-9_]+$/.test(a) ? found : one(['api', 'WebGL2RenderingContext'])
     }

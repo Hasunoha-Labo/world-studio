@@ -195,8 +195,7 @@ test('shared corners move once per stroke, flatten, protect and restore', async 
   await dragTile(p, 762, 757, 762, 755)
   expect(await elevationAt(p, 762, 755)).toEqual([6, 6, 6, 6])
   await click(p, 'けしゴム')
-  await p.getByLabel('筆の太さ').selectOption('5')
-  await tile(p, 762, 756)
+  await dragTile(p, 762, 754, 762, 758)
   await changes(p, 0)
   await click(p, '高くする')
   await tile(p, 766, 756)
@@ -406,18 +405,14 @@ test('review: building palette fits laptop and follows resizing', async ({ page:
     await expect.poll(() => p.evaluate(() => document.documentElement.scrollHeight)).toBe(height)
   }
 })
-test('review: broad terrain restore protects the building', async ({ page: p }) => {
+test('review: with the ground tools open the eraser takes the rug first, and then the floor', async ({ page: p }) => {
   await openInn(p)
   await click(p, '真上から')
   await click(p, '地面')
   await click(p, 'けしゴム')
-  await p.getByLabel('筆の太さ').selectOption('5')
-  await tile(p, 760, 756)
-  await changes(p, 63)
   expect(await getPart(p, 760, 756)).toBe(14)
-  await click(p, '建物')
-  await click(p, 'けしゴム')
   await tile(p, 760, 756)
+  expect(await getPart(p, 760, 756)).toBe(6)
   await changes(p, 63)
   await tile(p, 760, 756)
   await changes(p, 62)
@@ -520,7 +515,8 @@ test('recheck: crossing the fireplace edge never deletes the hidden bed', async 
   await p.mouse.up()
   expect(await getPart(p, 763, 756)).toBe(6)
   expect(await getPart(p, 763, 755)).toBe(10)
-  expect(await getPart(p, 762, 754)).toBe(0)
+  // The floor behind them is not what the line began with.
+  expect(await getPart(p, 762, 754)).toBe(6)
 })
 test('recheck: avoid the isolated patch between water and the inn', async ({ page: p }) => {
   await openInn(p)
@@ -561,4 +557,105 @@ test('recheck: redirecting on the second step keeps the rendered pose', async ({
   })
   expect(poses[1]).toBe(poses[0])
   await expect.poll(() => p.evaluate(() => pos(walker.at))).toEqual([761, 757])
+})
+test('moving an unpressed mouse updates the outline without redrawing the scene', async ({ page: p }) => {
+  await openInn(p)
+  await p.evaluate(() => {
+    window.sceneDraws = 0
+    const orig = render
+    render = function () {
+      window.sceneDraws++
+      return orig()
+    }
+  })
+  const settle = () =>
+    p.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              window.sceneDraws = 0
+              resolve()
+            }),
+          ),
+        ),
+    )
+  const checkOutline = (pt, wantTag) =>
+    p.evaluate(
+      ([x, y, tag]) =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => {
+            const d = $('brush').getAttribute('d') || '',
+              ring = [...d.matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map(([, u, v]) => [Number(u), Number(v)]),
+              under = hit({ offsetX: x, offsetY: y }),
+              [ux, uz] = under === null ? [0, 0] : pos(under),
+              up = building ? 0.13 : 0,
+              [cx, cy] = under === null ? [0, 0] : project(ux + 0.5, uz + 0.5, elevation(ux + 0.5, uz + 0.5) + up),
+              xs = ring.map(([u]) => u),
+              ys = ring.map(([, v]) => v),
+              encloses =
+                ring.length >= 3 && cx >= min(...xs) && cx <= max(...xs) && cy >= min(...ys) && cy <= max(...ys),
+              alt = $('altitude'),
+              shown = !alt.hidden && alt.textContent
+            resolve({
+              draws: window.sceneDraws,
+              hover,
+              under,
+              encloses,
+              shown,
+              expectedTag: tag === 'eraser' && under !== null ? topOf(under).word + 'を消す' : null,
+            })
+          }),
+        ),
+      [pt[0], pt[1], wantTag],
+    )
+  // 1. Ground tool (road), 2. Building part (wall), 3. Height tool (raise)
+  const cells = [
+    [758, 752],
+    [759, 752],
+    [760, 752],
+    [761, 752],
+    [762, 752],
+  ]
+  for (const [label, arm, tag] of [
+    ['road', async () => (await click(p, '地面'), await click(p, '道')), null],
+    ['wall', async () => (await click(p, '建物'), await click(p, 'かべ')), null],
+    ['raise', async () => (await click(p, '高さ'), await click(p, '高くする')), 'height'],
+  ]) {
+    await arm()
+    await settle()
+    const seen = new Set()
+    for (const [x, z] of cells) {
+      const pt = await at(p, x, z)
+      await p.mouse.move(...pt)
+      const res = await checkOutline(pt, tag)
+      expect(res.draws, `${label} at (${x},${z}) must not redraw scene`).toBe(0)
+      expect(res.hover, `${label} hover cell`).toBe(res.under)
+      expect(res.encloses, `${label} outline encloses cell`).toBe(true)
+      if (tag === 'height') expect(res.shown, `${label} altitude tag`).toMatch(/\d+(\.\d+)? m/)
+      seen.add(res.hover)
+    }
+    expect(seen.size, `${label} outlined all cells`).toBe(cells.length)
+  }
+  // 4. Eraser across inn parts (floor, fireplace, bed, wall)
+  await click(p, 'けしゴム')
+  await settle()
+  const targets = [
+    await pointOnPart(p, 760, 756, 0.1),
+    await pointOnPart(p, 763, 756, 1.36),
+    await pointOnPart(p, 757, 755, 0.45),
+    await pointOnPart(p, 760, 753, 1.38),
+  ]
+  const erasedHover = new Set()
+  for (const pt of targets) {
+    await p.mouse.move(...pt)
+    const res = await checkOutline(pt, 'eraser')
+    expect(res.draws, 'eraser must not redraw scene').toBe(0)
+    expect(res.hover, 'eraser hover cell').toBe(res.under)
+    expect(res.encloses, 'eraser outline encloses cell').toBe(true)
+    expect(res.shown, 'eraser tag matches topOf').toBe(res.expectedTag)
+    erasedHover.add(res.hover)
+  }
+  expect(erasedHover.size, 'eraser outlined all 4 targets').toBe(targets.length)
+  await glOK(p)
 })

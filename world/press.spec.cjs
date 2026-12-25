@@ -2,7 +2,7 @@
 // has only just come under it. Time stands still between the presses here, and moves on by as much
 // as the test says; nothing else in the tests of this page presses this fast (see `patient`).
 const { test, expect } = require('@playwright/test')
-const { SIZES, seed, dice, samples, fileEntry, visitor } = require('./studio-kit.cjs')
+const { SIZES, seed, dice, samples, filePath, fileEntry, fingers, visitor } = require('./studio-kit.cjs')
 test.use({ channel: 'chrome' })
 
 const kept = (page) =>
@@ -29,7 +29,7 @@ for (const [size, screen] of SIZES)
           await page.evaluate(
             ([work, at]) => {
               localStorage.removeItem(WORKS_KEY)
-              keepWork(parseWork(work).work)
+              keepWork((ROOM_MEASURES ? savingReadWork(work) : parseWork(work)).work)
               Object.assign(kept[0], { id: at, key: at && 'k' })
               writeKept()
               showWorks('detail', { source: keptSource(kept[0]) })
@@ -62,6 +62,298 @@ for (const [size, screen] of SIZES)
           await press(yes.x + yes.width / 2, yes.y + yes.height / 2)
           expect(await kept(page), said + ': and then it is deleted').toEqual([])
         }
+    })
+  })
+
+// A page with one work, on the shelf, that can be begun at any of its screens again and again. What the shelf is
+// asked for is noted and not answered. Time stands still between the presses.
+async function shelfScreens(page, touch) {
+  const { plain } = await samples()
+  await page.route('https://shelf.test/', (route) =>
+    route.fulfill({ contentType: 'text/html; charset=utf-8', path: filePath('Sandbox') }),
+  )
+  await page.clock.install()
+  const v = visitor(page, touch)
+  await v.open('https://shelf.test/', true)
+  await page.clock.pauseAt(Date.now() + 60_000)
+  const wait = async (ms) => {
+    await page.clock.runFor(Math.min(ms, 120))
+    if (ms > 120) await page.clock.fastForward(Math.round(ms) - 120)
+    await page.clock.runFor(20)
+  }
+  await page.evaluate((work) => {
+    render = () => null // nothing here is about the scene
+    window.asked = []
+    shelfCall = (method, path, { key } = {}) => {
+      if (method !== 'GET') window.asked.push([method, path, key ?? null])
+      return Promise.resolve({ problem: 'offline', goals: [] })
+    }
+    window.beginAt = (name) => {
+      if ($('works').open) $('works').close()
+      shown = null
+      if (playing) leavePlay()
+      for (const all of [asking, news, gone, sending]) all.clear()
+      localStorage.clear()
+      readKept()
+      const { item } = keepWork((ROOM_MEASURES ? savingReadWork(work) : parseWork(work)).work)
+      Object.assign(item, { id: 'abcdefgh', key: 'k' })
+      writeKept()
+      const source = keptSource(item)
+      if (name === 'a work') showWorks('detail', { source })
+      else startPlay(source)
+      if (name === 'the result') quitPlay()
+      if (name === 'the question') askQuit()
+    }
+  }, plain())
+  const LEADS = { 'a work': '棚からおろす', 'the result': '歩いた記録を棚に送る' }
+  // A place on that button, or anywhere on the screen.
+  const placeOn = (label, share, slid) =>
+    page.evaluate(
+      ([text, [u, w], by]) => {
+        const node = [...document.querySelectorAll('dialog[open] button')].find((one) => one.textContent === text)
+        if (!node) return [4 + u * (innerWidth - 8), 4 + w * (innerHeight - 8)]
+        node.scrollIntoView({ block: 'nearest' })
+        $('worksBody').scrollTop += by
+        const box = node.getBoundingClientRect(),
+          list = $('worksBody').getBoundingClientRect(),
+          top = Math.max(box.top, list.top),
+          bottom = Math.max(Math.min(box.bottom, list.bottom), top)
+        return [box.left + box.width * u, top + (bottom - top) * w]
+      },
+      [label, share, slid],
+    )
+  return { v, wait, placeOn, LEADS }
+}
+// What the shelf was asked for cannot be taken back: the question is all that guards it. Rows of presses at one
+// place, from any place of the screens that lead there, in any rhythm, also where the list slides meanwhile.
+for (const [width, height] of [
+  [568, 256],
+  [320, 454],
+  [390, 844],
+])
+  // prettier-ignore
+  test.describe(`rows of presses, ${width}x${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true })
+    test('D1: a row of presses at one place takes no work off the shelf and sends no walk', async ({ page }) => {
+      test.setTimeout(300_000)
+      const { v, wait, placeOn, LEADS } = await shelfScreens(page, true)
+      const roll = dice(1900 + width + height)
+      let came = 0
+      for (let n = 0; n < 28; n++) {
+        const name = ['a work', 'the result', 'a work', 'the result', 'a walk', 'the question'][n % 6]
+        await page.evaluate((where) => beginAt(where), name)
+        if (roll() < 0.4) await page.evaluate((size) => sizeText(size), roll(1, 2))
+        await wait(roll(300, 3000))
+        const [x, y] = await placeOn(roll() < 0.85 ? LEADS[name] : '', [roll(0.03, 0.97), roll(0.1, 0.9)], n % 3 ? roll(-120, 120) : 0) // prettier-ignore
+        await wait(roll(20, 2500))
+        const beat = roll() < 0.6 ? roll(30, 700) : roll(700, 3500),
+          slides = roll() < 0.4,
+          trail = []
+        for (let k = 0; k < 10; k++) {
+          const at = [x, y].map((c, axis) => Math.min([width, height][axis] - 1, Math.max(0, c + (k && roll(-14, 14)))))
+          await v.pressAt(...at)
+          trail.push(at.map(Math.round))
+          await wait(beat * roll(0.7, 1.3))
+          if (slides) await page.evaluate((by) => ($('worksBody').scrollTop += by), Math.round(roll(-150, 150)))
+          const now = await page.evaluate(() => [window.asked.splice(0), ['lower', 'send'].includes(shown?.confirm)])
+          came += now[1]
+          expect(now[0], `${name}, every ${Math.round(beat)} ms at ${JSON.stringify(trail)} (SEED=${seed})`).toEqual([])
+        }
+      }
+      expect(came, 'the questions were come to').toBeGreaterThan(20)
+      // Read, and answered: one press is enough, and it asks at once.
+      for (const [name, yes, what] of [
+        ['a work', 'おろす', ['DELETE', '/abcdefgh', 'k']],
+        ['the result', '送る', ['POST', '/abcdefgh/plays', null]],
+      ]) {
+        await page.evaluate((where) => beginAt(where), name)
+        for (const button of [LEADS[name], yes]) {
+          await wait(2000)
+          expect(await page.evaluate(() => window.asked)).toEqual([])
+          await v.pressAt(...(await placeOn(button, [0.5, 0.5], 0)))
+        }
+        expect(await page.evaluate(() => window.asked.splice(0)), name).toEqual([what])
+      }
+    })
+  })
+
+// The same of presses anywhere: with two thumbs in turn, at places that were pressed before or never, and while the
+// phone is turned. As long as each comes sooner after the one before than it takes to read, none of them asks the
+// shelf for anything; and the first one after such a pause does.
+const PLACES = {
+  // Mostly what leads there, and the answer as soon as it is there.
+  'on the way': [0.45, 0.4, 0.05],
+  'back and forth': [0.4, 0.25, 0.25],
+  anywhere: [0.2, 0.3, 0.05],
+}
+for (const [width, height] of [
+  [568, 256],
+  [320, 454],
+  [390, 664],
+  [1100, 760],
+])
+  // prettier-ignore
+  test.describe(`rows of presses anywhere, ${width}x${height}`, () => {
+    const touch = width < 1000
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch })
+    test('D1: no row of quick presses asks the shelf for anything, and one press after a pause does', async ({ page }) => {
+      test.setTimeout(300_000)
+      const { v, wait, placeOn, LEADS } = await shelfScreens(page, touch)
+      const roll = dice(2100 + width + height),
+        ANSWERS = { 'a work': 'おろす', 'the result': '送る', 'a walk': '送る', 'the question': '送る' },
+        ASKED = { おろす: ['DELETE', '/abcdefgh', 'k'], 送る: ['POST', '/abcdefgh/plays', null] }
+      const asked = () => page.evaluate(() => window.asked.splice(0))
+      // What stands on the screen, as far as it leads there.
+      const seen = () => page.evaluate(() => [...document.querySelectorAll('dialog[open] button')].map((node) => node.textContent)) // prettier-ignore
+      const pale = () => page.evaluate(() => Boolean(document.querySelector('.sure .notyet:not(.stay)')))
+      const count = { early: 0, long: 0, turned: 0 }
+      for (let n = 0; n < 24; n++) {
+        const name = ['a work', 'the result', 'a work', 'a walk', 'a work', 'the question'][n % 6],
+          yes = ANSWERS[name],
+          [how, [toYes, toLead, toStay]] = Object.entries(PLACES)[Math.floor(roll(0, 3))]
+        await page.setViewportSize({ width, height })
+        await page.evaluate((where) => beginAt(where), name)
+        if (roll() < 0.3) await page.evaluate((size) => sizeText(size), roll(1, 2))
+        await wait(roll(20, 3000))
+        const trail = [],
+          quick = roll(60, 779)
+        let since = 0
+        for (let k = 0; k < 14; k++) {
+          const there = await seen(),
+            chance = roll(),
+            lead = [LEADS[name] ?? LEADS['the result'], 'やめる'].find((text) => there.includes(text)),
+            open = there.includes(yes)
+          const label =
+            open && chance < toYes ? yes : lead && chance < toYes + toLead ? lead : open && chance > 1 - toStay ? (yes === '送る' ? '送らない' : 'やめておく') : '' // prettier-ignore
+          let at = await placeOn(label, [roll(0.1, 0.9), roll(0.15, 0.85)], 0)
+          if (!label && trail.length && roll() < 0.5) at = trail[Math.floor(roll(0, trail.length))].at
+          at = at.map((c, axis) => Math.min(page.viewportSize()[['width', 'height'][axis]] - 1, Math.max(0, c)))
+          await v.pressAt(...at)
+          trail.push({ label, at })
+          const said = `${name}, ${how}: ${JSON.stringify(trail.map((one) => [one.label, one.at.map(Math.round)]))} (SEED=${seed})`
+          expect(await asked(), said).toEqual([])
+          since = open ? since : 0
+          if (label === yes) {
+            count.early++
+            count.long += Number(since > 1700)
+            expect(await pale(), said + ': it is seen not to answer yet').toBe(true)
+          }
+          // Each `wait` lets 20 ms more go by than it is told to.
+          const gap = Math.min(779, quick * roll(0.6, 1.4))
+          await wait(gap)
+          since += gap + 20
+          if (roll() < 0.1) {
+            const { width: wide, height: tall } = page.viewportSize()
+            await page.setViewportSize({ width: tall, height: wide })
+            await expect.poll(() => page.evaluate(() => guard.size === sceneSize())).toBe(true)
+            count.turned++
+          }
+        }
+        // The question is there, whatever the row came to: a press on it that is too early, and one that is not.
+        if (!(await seen()).includes(yes)) {
+          const at = name === 'a work' ? name : 'the result'
+          await page.evaluate((where) => beginAt(where), at)
+          await wait(1700)
+          await v.pressAt(...(await placeOn(LEADS[at], [0.5, 0.5], 0)))
+        }
+        await expect.poll(seen).toContain(yes)
+        await v.pressAt(...(await placeOn(yes, [0.5, 0.5], 0)))
+        await wait(700)
+        expect([await asked(), await pale()], `${name}, 720 ms after a press (SEED=${seed})`).toEqual([[], true])
+        await wait(70)
+        expect(await pale(), `${name}, 810 ms after it (SEED=${seed})`).toBe(false)
+        await v.pressAt(...(await placeOn(yes, [roll(0.1, 0.9), 0.5], 0)))
+        await expect.poll(() => page.evaluate(() => window.asked), `${name}, 810 ms after it (SEED=${seed})`).toEqual([ASKED[yes]]) // prettier-ignore
+        await asked()
+      }
+      expect(count.early, 'the answer was pressed too early').toBeGreaterThan(20)
+      expect(count.long, 'and late in a row').toBeGreaterThan(1)
+      expect(count.turned, 'the phone was turned').toBeGreaterThan(5)
+    })
+  })
+
+// Every touch is a press, also one the browser tells of in another way because it is busy with a gesture: while a
+// finger slides the list, another one that comes down is told of by `touchstart` alone.
+for (const [width, height] of [
+  [568, 256],
+  [320, 454],
+  [390, 664],
+])
+  test.describe(`a finger beside a gesture, ${width}x${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true })
+    test('D1: whatever a finger touches while others slide or spread counts as a press', async ({ page }) => {
+      test.setTimeout(300_000)
+      const { v, wait, placeOn, LEADS } = await shelfScreens(page, true)
+      const hand = await fingers(page),
+        roll = dice(2300 + width + height)
+      await page.evaluate(() => {
+        window.unheard = 0 // touches without a `pointerdown`
+        addEventListener('pointerdown', () => window.unheard--, true)
+        addEventListener('touchstart', (e) => (window.unheard += e.changedTouches.length), true)
+      })
+      const asked = () => page.evaluate(() => window.asked.splice(0))
+      const pale = () => page.evaluate(() => Boolean(document.querySelector('.sure .notyet:not(.stay)')))
+      let alone = 0
+      for (let n = 0; n < 24; n++) {
+        const [name, yes, what] = [
+          ['a work', 'おろす', ['DELETE', '/abcdefgh', 'k']],
+          ['the result', '送る', ['POST', '/abcdefgh/plays', null]],
+        ][n % 2]
+        // Then the answer is pressed too early, or the other one is, or nothing was touched beside the gesture.
+        const then = ['early', 'early', 'other', 'calm'][Math.floor(n / 2) % 4]
+        await page.evaluate((where) => beginAt(where), name)
+        await wait(2000)
+        await v.pressAt(...(await placeOn(LEADS[name], [0.5, 0.5], 0)))
+        const stay = await page.evaluate(() => document.querySelector('.sure .stay').textContent)
+        // Long enough for the question to be read, before the gesture and again before the other finger.
+        await wait(roll(800, 2000))
+        // One finger slides, or two spread. They come to rest, and stay down.
+        const spreads = roll() < 0.25,
+          angle = roll(0, 2 * Math.PI),
+          [dx, dy] = [Math.cos(angle) * 60, Math.sin(angle) * 60],
+          [x, y] = [width * roll(0.35, 0.65), height * roll(0.45, 0.55)]
+        const at = (k) => [
+          [x + dx * k, y + dy * k, 0],
+          [x - dx * (k + 0.5), y - dy * (k + 0.5), 1],
+        ].slice(0, spreads ? 2 : 1) // prettier-ignore
+        const born = Date.now() / 1000 - 0.5
+        await hand.start(at(0), born)
+        for (let k = 1; k <= 12; k++) await hand.move(at(k / 12), born + k * 0.016)
+        await wait(roll(800, 2000))
+        // Another finger, anywhere or on the question, as often and as fast as it likes.
+        const taps = then === 'calm' ? 0 : Math.floor(roll(1, 5)),
+          trail = []
+        await page.evaluate(() => (window.unheard = 0))
+        for (let k = 0; k < taps; k++) {
+          if (k) await wait(roll(30, 1500))
+          const tap = [...(await placeOn(['', '', yes, stay][Math.floor(roll(0, 4))], [roll(0.1, 0.9), roll(0.1, 0.9)], 0)), 2] // prettier-ignore
+          await hand.start([...at(1), tap])
+          await hand.end([tap])
+          trail.push(tap.map(Math.round))
+        }
+        alone += await page.evaluate(() => window.unheard)
+        await hand.end()
+        // Each `wait` lets 20 ms more go by than it is told to.
+        const gap = roll(0, 750),
+          said = `${name}, ${spreads ? 'two spread' : 'one slides'}, tapped at ${JSON.stringify(trail)}, ${Math.round(gap)} ms before (SEED=${seed})` // prettier-ignore
+        await wait(gap)
+        expect(await asked(), said).toEqual([])
+        if (then === 'other') {
+          // Any other button answers as fast as ever.
+          await v.pressAt(...(await placeOn(stay, [0.5, 0.5], 0)))
+          await expect(v.works.locator('.sure'), said + ': the other answer').toHaveCount(0)
+          continue
+        }
+        if (then === 'early') {
+          await v.pressAt(...(await placeOn(yes, [roll(0.1, 0.9), 0.5], 0)))
+          expect([await asked(), await pale()], said + ': too early').toEqual([[], true])
+          await wait(790)
+        }
+        await v.pressAt(...(await placeOn(yes, [roll(0.1, 0.9), 0.5], 0)))
+        await expect.poll(() => page.evaluate(() => window.asked), said + ': and after a pause').toEqual([what])
+        await asked()
+      }
+      expect(alone, 'touches the browser told of by `touchstart` alone').toBeGreaterThan(10)
     })
   })
 
@@ -104,7 +396,7 @@ test('D1: a key that is held down on a button presses it once', async ({ page })
 
 // ---- What takes something away or gives it to others is never at the place of the press that led to
 // it. Time does not come into it here: the page lets every press through.
-const ASKING_SIZES = [[320, 480], [375, 553], [390, 844], [430, 739], [568, 256], [667, 331], [844, 280], [844, 390], [1280, 800]] // prettier-ignore
+const ASKING_SIZES = [[320, 454], [320, 480], [375, 553], [390, 844], [430, 739], [568, 256], [667, 331], [844, 280], [844, 390], [1280, 800]] // prettier-ignore
 for (const [width, height] of ASKING_SIZES)
   test.describe(`one place, ${width}x${height}`, () => {
     test.use({ viewport: { width, height }, hasTouch: width < 1000, isMobile: width < 1000 })
@@ -114,7 +406,7 @@ for (const [width, height] of ASKING_SIZES)
       const v = visitor(page, hasTouch)
       // From a site: taking a work off the shelf is only offered there.
       await page.route('https://shelf.test/', (route) =>
-        route.fulfill({ contentType: 'text/html; charset=utf-8', path: __dirname + '/Goccha-Sandbox.html' }),
+        route.fulfill({ contentType: 'text/html; charset=utf-8', path: filePath('Sandbox') }),
       )
       await v.open('https://shelf.test/')
       const roll = dice(1700 + width + height)
@@ -122,7 +414,7 @@ for (const [width, height] of ASKING_SIZES)
         // As if every control had been there for a long time.
         judgePress = () => (guard.press = null)
         window.lost = []
-        const { item } = keepWork(parseWork(work).work)
+        const { item } = keepWork((ROOM_MEASURES ? savingReadWork(work) : parseWork(work)).work)
         // What a visitor would be sorry for: noted, and not done.
         dropWork = () => window.lost.push('a work was deleted')
         lowerWork = () => window.lost.push('a work was taken off the shelf')
@@ -296,7 +588,7 @@ for (const [width, height] of DIALOG_SIZES)
       await v.open(fileEntry('Build'))
       const roll = dice(1500 + width)
       await page.evaluate((work) => {
-        const { item } = keepWork(parseWork(work).work)
+        const { item } = keepWork((ROOM_MEASURES ? savingReadWork(work) : parseWork(work)).work)
         const play = (n) => ({ v: 1, cleared: n > 0, touch: true, ms: 1000 * n, goals: [], path: [[0, 8 + n]], misses: [] }) // prettier-ignore
         item.plays = [play(0), play(1), play(2)]
         window.SCREENS = {
@@ -379,7 +671,7 @@ for (const [width, height] of DIALOG_SIZES)
       expect(await answered('この端末に残す'), 'no title').toEqual([])
       await page.evaluate((work) => {
         postWork = (item) => Promise.resolve({ item, problem: 'code', goals: [] })
-        const { item } = keepWork(parseWork(work).work)
+        const { item } = keepWork((ROOM_MEASURES ? savingReadWork(work) : parseWork(work)).work)
         const play = (n) => ({ v: 1, cleared: n > 0, touch: true, ms: 70_000 * n, goals: [], path: [[0, 8 + 3 * n]], misses: [] }) // prettier-ignore
         item.plays = [play(0), play(1), play(2)]
         showWorks('post', { source: keptSource(item) })

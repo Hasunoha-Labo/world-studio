@@ -35,7 +35,7 @@
   white-space: nowrap;
 }
 #playHead span {
-  font-size: 11px;
+  font-size: 12px;
   color: #496863;
 }
 #playHead #playQuit,
@@ -112,6 +112,8 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  /* As high without a button in it as with one. */
+  min-height: 56px;
   padding: 8px 8px 4px 16px;
   font-size: 17px;
 }
@@ -319,6 +321,18 @@
   background: white;
   color: #a24225;
 }
+/* A work that was deleted is pale, and comes back when it is pressed. */
+#works .card.gone > :is(.plan, span > :not(.tag)) {
+  opacity: 0.45;
+}
+#works .card.gone .tag {
+  align-self: start;
+  margin-top: 3px;
+  padding: 3px 16px;
+  border-radius: 9px;
+  background: #ffe9b8;
+  color: #0c302f;
+}
 #works .plan {
   display: block;
   align-self: center;
@@ -351,6 +365,10 @@
   font-size: 12px;
   font-weight: 500;
   color: #416261;
+}
+#works .card .said {
+  font-size: 14px;
+  color: inherit;
 }
 #works .card .tag {
   color: #07645c;

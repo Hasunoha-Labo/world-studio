@@ -105,17 +105,31 @@ for (const [size, screen] of SIZES) {
       await v.fits('one work')
       await shot('05-work')
 
+      const isRoom = await page.evaluate(() => ROOM_MEASURES)
       const rows = await page.evaluate(() => footprint)
-      const { work } = parseWork({
-        format: 'goccha.building',
-        version: 1,
-        title: '灯台の見える宿',
-        author: 'みなと',
-        use: 'tavern',
-        note: '暖炉のそばがあたたかいよ',
-        rows,
-        goals: ['b', 't', 'f'],
-      })
+      const { work } = isRoom
+        ? await page.evaluate(() => ({
+            work: savingReadWork({
+              format: 'goccha.building',
+              version: 2,
+              title: '灯台の見える宿',
+              author: 'みなと',
+              note: '暖炉のそばがあたたかいよ',
+              goals: ['bed', 'tavern_table', 'fire'],
+              parent: null,
+              building: { ...structuredClone(worldBuildings[0]), at: [0, 0], use: 'tavern' },
+            }).work,
+          }))
+        : parseWork({
+            format: 'goccha.building',
+            version: 1,
+            title: '灯台の見える宿',
+            author: 'みなと',
+            use: 'tavern',
+            note: '暖炉のそばがあたたかいよ',
+            rows,
+            goals: ['b', 't', 'f'],
+          })
       const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem(WORKS_KEY)))
       expect((await stored()).map((item) => item.work)).toEqual([work])
       expect(await v.world(), 'making a work changes nothing in the world').toEqual(before)
@@ -124,7 +138,12 @@ for (const [size, screen] of SIZES) {
       const saving = page.waitForEvent('download')
       await v.choose('ファイルに保存')
       const file = await (await saving).path()
-      expect(parseWork(JSON.parse(require('node:fs').readFileSync(file, 'utf8')))).toEqual({ work })
+      const fileObj = JSON.parse(require('node:fs').readFileSync(file, 'utf8'))
+      if (isRoom) {
+        expect(await page.evaluate((raw) => savingReadWork(raw).work, fileObj)).toEqual(work)
+      } else {
+        expect(parseWork(fileObj)).toEqual({ work })
+      }
 
       // Played as a visitor: outside first, under a roof, then in through the door to each goal.
       await v.choose('あそぶ')
@@ -146,7 +165,14 @@ for (const [size, screen] of SIZES) {
       await v.fits('result')
       await shot('09-result')
       const play = await page.evaluate(() => playing.result.play)
-      expect(parsePlay(play, work), 'the record is one parsePlay accepts as it is').toEqual({ play })
+      if (isRoom) {
+        expect(
+          await page.evaluate(([p, w]) => parsePlay(p, w), [play, work]),
+          'the record is one parsePlay accepts as it is',
+        ).toEqual({ play })
+      } else {
+        expect(parsePlay(play, work), 'the record is one parsePlay accepts as it is').toEqual({ play })
+      }
       expect([play.cleared, play.touch, play.goals.length]).toEqual([true, hasTouch, 3])
       const [col, row] = play.path[0]
       expect(col < 0 || row < 0 || col >= rows[0].length || row >= rows.length, 'the walk starts outside').toBe(true)
@@ -230,7 +256,17 @@ for (const [size, screen] of SIZES) {
       }
       for (let k = 0; k < steps; k++) await v.press('1つすすめる')
       expect(await v.world(), said).toEqual(now)
-      await expect.poll(() => page.evaluate(() => localStorage.getItem(WORLD_KEY) === worldText())).toBe(true)
+      await v.saved()
+      // The view is kept when the page is left: here once the flight to what was changed last has ended.
+      let last
+      await expect
+        .poll(async () => {
+          const was = JSON.stringify(last)
+          await v.frame()
+          last = await v.view()
+          return JSON.stringify(last) === was
+        })
+        .toBe(true)
       const view = await v.view()
       await page.reload()
       await expect(page.locator('#load')).toBeHidden()
@@ -265,7 +301,11 @@ for (const [size, screen] of SIZES) {
         expect(await v.readFile(work), said).toBe('detail')
         const before = await v.world()
         await v.choose('自分のワールドに置く')
-        for (let k = 0; k < turns; k++) await v.press('向きを変える')
+        if (await v.button('向きを変える').isVisible()) {
+          for (let k = 0; k < turns; k++) await v.press('向きを変える')
+        } else {
+          expect(await page.evaluate(() => ROOM_MEASURES && (stamp.validTurns?.length ?? 1) <= 1), said).toBe(true)
+        }
         const room = await v.roomForStamp(12 + Math.floor(roll(0, 20)))
         expect(room, said + ': there is room for it').not.toBeNull()
         const { site, rows, frame } = room
@@ -364,7 +404,8 @@ for (const [size, screen] of SIZES) {
       await v.open(fileEntry('Sandbox'))
       for (let n = 0; n < 3; n++) {
         const work = await reachable(300 + n)
-        const said = `work ${n} (SEED=${seed}) ${JSON.stringify(work.rows)}`
+        const workRows = work.rows ?? work.building.storeys[0].rows
+        const said = `work ${n} (SEED=${seed}) ${JSON.stringify(workRows)}`
         const before = await v.world()
         await v.play(work)
         expect(await page.evaluate(() => [playing.roof, indoors(walker.at)]), said + ': outside, roof on').toEqual([
@@ -373,6 +414,13 @@ for (const [size, screen] of SIZES) {
         ])
         // Under the roof nothing can be tapped from outside: the tap is recorded as that.
         const goal = await page.evaluate(() => {
+          if (ROOM_MEASURES) {
+            for (const cl of roomPlan().clusters)
+              for (const [i, list] of cl.thingsByCell)
+                if (onStage(i) && list.some((e) => goalMatchesPiece(playing.left[0], e.thing.piece, BuildingCatalog)))
+                  return i
+            return null
+          }
           for (const [i, value] of draft)
             if (onStage(i) && partChar[Math.floor(value / 8)] === playing.left[0]) return i
           return null
@@ -398,16 +446,58 @@ for (const [size, screen] of SIZES) {
         expect(parsePlay(play, work), said + ': the record is one parsePlay accepts as it is').toEqual({ play })
         expect([play.cleared, play.goals.length, play.misses.length], said).toEqual([true, work.goals.length, 1])
         // The record is in the work's own frame: the walk keeps to cells the rules call walkable,
-        // and each goal is found from a cell beside one of its pieces.
-        const at = (col, row) => work.rows[row]?.[col] ?? '_'
-        for (const [col, row] of play.path) expect('.dr_', said + ': walked ' + [col, row]).toContain(at(col, row))
-        for (const found of play.goals) {
-          const [col, row] = play.path.findLast((step) => step[2] <= found)
-          const beside = [at(col + 1, row), at(col - 1, row), at(col, row + 1), at(col, row - 1)]
-          expect(
-            beside.some((c) => work.goals.includes(c)),
-            said + ': a goal found at ' + [col, row],
-          ).toBe(true)
+        // and each goal is found from a cell on or beside one of its pieces.
+        if (work.building) {
+          const check = await page.evaluate(
+            ([w, p]) => {
+              const walls = readWalls(w.building.storeys[0].rows, { maxSide: buildingMaxSide(w.building) })
+              const things = w.building.storeys[0].things ?? []
+              const blocked = new Set()
+              const byCell = new Map()
+              for (const th of things) {
+                const row = catalogPieces.get(th.piece)
+                for (const [cx, cz] of row ? pieceCells(row, th.at, th.facing) : [th.at]) {
+                  const key = `${cx},${cz}`
+                  if (row?.blocks) blocked.add(key)
+                  if (!byCell.has(key)) byCell.set(key, [])
+                  byCell.get(key).push(th.piece)
+                }
+              }
+              const badStep = p.path.find(
+                ([col, row]) => walls.isSolid(col, row) || (walls.covers(col, row) && blocked.has(`${col},${row}`)),
+              )
+              const badGoal = p.goals.find((found) => {
+                const [col, row] = p.path.findLast((step) => step[2] <= found)
+                const cands = [
+                  [col, row],
+                  [col + 1, row],
+                  [col - 1, row],
+                  [col, row + 1],
+                  [col, row - 1],
+                ].filter(([nx, nz]) => (nx === col && nz === row) || walls.canCross(col, row, nx, nz))
+                return !cands.some(([nx, nz]) =>
+                  (byCell.get(`${nx},${nz}`) ?? []).some((pid) =>
+                    w.goals.some((g) => goalMatchesPiece(g, pid, BuildingCatalog)),
+                  ),
+                )
+              })
+              return { badStep: badStep ?? null, badGoal: badGoal ?? null }
+            },
+            [work, play],
+          )
+          expect(check.badStep, said + ': walked unwalkable cell').toBeNull()
+          expect(check.badGoal, said + ': goal found away from piece').toBeNull()
+        } else {
+          const at = (col, row) => work.rows[row]?.[col] ?? '_'
+          for (const [col, row] of play.path) expect('.dr_', said + ': walked ' + [col, row]).toContain(at(col, row))
+          for (const found of play.goals) {
+            const [col, row] = play.path.findLast((step) => step[2] <= found)
+            const beside = [at(col + 1, row), at(col - 1, row), at(col, row + 1), at(col, row - 1)]
+            expect(
+              beside.some((c) => work.goals.includes(c)),
+              said + ': a goal found at ' + [col, row],
+            ).toBe(true)
+          }
         }
         await v.choose('おわる')
         await v.hit(page.locator('#worksClose'))
@@ -593,10 +683,7 @@ for (const [size, screen] of SIZES) {
       await literal('#works', HOSTILE.title, HOSTILE.note, '「' + HOSTILE.title + '」をもとに作られました')
       await v.choose('この端末から消す')
       await v.choose('消す')
-      await literal(
-        '#works',
-        '「' + HOSTILE.title + '」をこの端末から消しました。ファイルに保存してあれば、そこからまた読めます。',
-      )
+      await literal('#works', '「' + HOSTILE.title + '」をこの端末から消しました。')
     })
   })
 }
@@ -612,6 +699,7 @@ test.describe('on any screen', () => {
     const { random, work, broken } = await samples()
     const { parseWork } = await rules()
     await v.open(fileEntry('Sandbox'))
+    const isRoom = await page.evaluate(() => ROOM_MEASURES)
     const keptText = () => page.evaluate(() => JSON.stringify(kept.map((item) => item.work)))
     const expected = []
     for (let n = 0; n < 40; n++) {
@@ -620,7 +708,8 @@ test.describe('on any screen', () => {
       // What the file holds: JSON has no `undefined`, and the page sees the file, not the sample.
       const text = JSON.stringify(sample)
       const said = `file ${n} (SEED=${seed}) ${text}`
-      const read = parseWork(JSON.parse(text))
+      const parsed = JSON.parse(text)
+      const read = isRoom ? await page.evaluate((raw) => savingReadWork(raw), parsed) : parseWork(parsed)
       const full = expected.length === 24
       const answer = await v.readFile(sample)
       if (read.work && !full) expected.unshift(read.work)
@@ -635,7 +724,8 @@ test.describe('on any screen', () => {
     // What is in device storage is read with the same rules: a changed entry is dropped, not shown.
     await page.evaluate(() => {
       const list = JSON.parse(localStorage.getItem(WORKS_KEY))
-      list[0].work.rows = ['<']
+      if (ROOM_MEASURES) list[0].work.building.storeys[0].rows = null
+      else list[0].work.rows = ['<']
       list[0].plays = [{ v: 1 }]
       list.push({ work: { title: 'x' } }, null, 7)
       localStorage.setItem(WORKS_KEY, JSON.stringify(list))
@@ -654,7 +744,7 @@ test.describe('on any screen', () => {
       MISS_WORDS,
       WORK_WORDS,
       KEEP_WORDS,
-      BUILDING_WORDS,
+      BUILDING_WORDS: Object.fromEntries(Object.entries(BUILDING_WORDS).map(([name, say]) => [name, say()])),
       USE_WORDS,
     }))
     // What the API can answer that a visitor can cause, and what the network can do.
@@ -664,7 +754,11 @@ test.describe('on any screen', () => {
     expect(Object.keys(words.USE_WORDS)).toEqual(USES)
     const sentences = [words.SHELF_WORDS, words.MISS_WORDS, words.WORK_WORDS, words.KEEP_WORDS, words.BUILDING_WORDS]
       .flatMap(Object.values)
-      .concat(await page.evaluate(() => shelfWords({ problem: 'unreachable', goals: ['b', 'f'] })))
+      .concat(
+        await page.evaluate(() =>
+          shelfWords({ problem: 'unreachable', goals: ROOM_MEASURES ? ['bed', 'fire'] : ['b', 'f'] }),
+        ),
+      )
     expect(new Set(sentences).size, 'no two refusals share a sentence').toBe(sentences.length)
     for (const sentence of sentences) {
       expect(sentence, 'no code, no English').not.toMatch(/[A-Za-z_]|\d{3}|undefined|null/)
@@ -741,7 +835,7 @@ test.describe('on any screen', () => {
     }
     // With room: the play is kept with the work, and the page says so.
     await playOnce()
-    await expect(v.works).toContainText('この記録は、この端末の作品といっしょに残しました。')
+    await expect(v.works).toContainText('この記録は、この端末に残しました。')
     await v.choose('おわる')
     expect(await stored()).toEqual([['はじめの宿', 1]])
 
@@ -774,7 +868,7 @@ test.describe('on any screen', () => {
     await makeRoom()
     expect(await v.readFile(plain({ title: 'ふたつめ' }))).toBe('detail')
     await playOnce()
-    await expect(v.works).toContainText('この記録は、この端末の作品といっしょに残しました。')
+    await expect(v.works).toContainText('この記録は、この端末に残しました。')
     expect(await stored()).toEqual([
       ['ふたつめ', 1],
       ['はじめの宿', 1],
@@ -901,13 +995,18 @@ test.describe('on any screen', () => {
       plain({ rows: ['#####', '..t.#', '#####'], goals: ['t'] }),
     ]
     for (const [n, work] of WORKS.entries()) {
-      const door = work.rows.some((row) => row.includes('d'))
-      const said = `work ${n} (SEED=${seed}) ${JSON.stringify(work.rows)}`
+      const workRows = work.rows ?? work.building.storeys[0].rows
+      const door = workRows.some((row) => row.includes('d'))
+      const said = `work ${n} (SEED=${seed}) ${JSON.stringify(workRows)}`
       await v.play(work)
       const line = page.locator('#instruction')
       await expect(line, said).toContainText(door ? '入口から中に入ろう' : 'かべのないところから中に入ろう')
       // A tap on the roof, and one on a wall where there is one.
       const part = await page.evaluate(() => {
+        if (ROOM_MEASURES) {
+          for (const i of roomPlan().byCell.keys()) if (onStage(i)) return i
+          return null
+        }
         for (const [i, value] of draft) if (onStage(i) && Math.floor(value / 8)) return i
         return null
       })

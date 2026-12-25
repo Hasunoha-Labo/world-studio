@@ -1,6 +1,7 @@
 // What the page says and shows after something changed: the sentence in the notice, and an outline
 // of the cells an undo or a redo changed. Both stay until the person's next touch or key, however
 // long that takes: nobody has to read against a clock.
+// What came from elsewhere waits behind it (untold, in studio-ui.js).
 let message = '',
   trace = null // { cells, came }: the cells on the outline, and whether what is there now came or went
 function notifyEdit(text) {
@@ -23,7 +24,14 @@ function writeSentence(text) {
 }
 function wireTrace() {
   for (const kind of ['pointerdown', 'keydown'])
-    addEventListener(kind, () => (message || trace) && notifyEdit(''), true)
+    addEventListener(
+      kind,
+      () => {
+        heedTold()
+        if (message || trace) notifyEdit('')
+      },
+      true,
+    )
 }
 
 const GROUND_WORDS = { 0: '草地', 1: '道', 3: '水', 5: '石だたみ' }
@@ -33,6 +41,18 @@ const toolWord = (o) => palette.find(([id]) => objects[id] === o)[1]
 function thingWord(v) {
   const o = floor(v / 8)
   return o === 0 ? '' : o >= FLOOR ? partWord(o) : toolWord(o)
+}
+function formatChangeWords(came, went, ground, corners, undo) {
+  // The floor something stood on is not news beside the thing itself: the shorter sentence is read.
+  const floorOnly = [...came, ...went].every((word) => word === partWord(FLOOR))
+  if (!floorOnly) for (const words of [came, went]) words.delete(partWord(FLOOR))
+  const some = (words) => [...words].slice(0, 2).join('と') + (words.size > 2 ? 'など' : ''),
+    parts = []
+  if (went.size) parts.push(some(went) + (undo ? 'が消えました' : 'がまた消えました'))
+  if (came.size) parts.push(some(came) + (undo ? 'がもどりました' : 'がまた出ました'))
+  if (!parts.length && ground.size) parts.push('地面が' + some(ground) + (undo ? 'にもどりました' : 'になりました'))
+  if (corners && parts.length < 2) parts.push('高さが' + (undo ? 'もどりました' : 'また変わりました'))
+  return parts.join('・')
 }
 // The words of what an undo or a redo changed: `steps` are [cell, value before, value after].
 function changeWords(steps, corners, undo) {
@@ -49,16 +69,7 @@ function changeWords(steps, corners, undo) {
       if (!now && a % 8 !== b % 8) ground.add(groundWord(b % 8))
     }
   }
-  // The floor something stood on is not news beside the thing itself: the shorter sentence is read.
-  const floorOnly = [...came, ...went].every((word) => word === partWord(FLOOR))
-  if (!floorOnly) for (const words of [came, went]) words.delete(partWord(FLOOR))
-  const some = (words) => [...words].slice(0, 2).join('と') + (words.size > 2 ? 'など' : ''),
-    parts = []
-  if (went.size) parts.push(some(went) + (undo ? 'が消えました' : 'がまた消えました'))
-  if (came.size) parts.push(some(came) + (undo ? 'がもどりました' : 'がまた出ました'))
-  if (!parts.length && ground.size) parts.push('地面が' + some(ground) + (undo ? 'にもどりました' : 'になりました'))
-  if (corners && parts.length < 2) parts.push('高さが' + (undo ? 'もどりました' : 'また変わりました'))
-  return parts.join('・')
+  return formatChangeWords(came, went, ground, corners, undo)
 }
 // The cells beside the corners of the ground whose height changed.
 function cellsAround(elevations) {
@@ -75,21 +86,29 @@ function cellsAround(elevations) {
   }
   return cells
 }
+// Every world cell a history step changed: ground/objects, height corners, and buildings.
+function stepCells(step) {
+  if (!step) return new Set()
+  const cells = new Set([...step.diff.map(([i]) => i), ...cellsAround(step.elevations)])
+  if (ROOM_MEASURES && step.buildings) {
+    for (const [i] of savingBuildingCellsDiff(step.buildings.removed, step.buildings.added)) cells.add(i)
+  }
+  return cells
+}
 // After an undo or a redo: says what came or went, outlines where, and brings it into view when it
 // is not. A step that was the reading of a file has its own view, which is there already.
 function showStep(action, undo) {
-  const steps = action.diff.map(([i, old, now]) => (undo ? [i, now, old] : [i, old, now])),
-    cells = new Set([...steps.map(([i]) => i), ...cellsAround(action.elevations)])
-  const words = action.views
-    ? undo
-      ? '読みこむ前の世界にもどりました'
-      : '読みこんだ世界になりました'
-    : changeWords(steps, action.elevations.length > 0, undo)
+  const steps = action.diff.map(([i, old, now]) => (undo ? [i, now, old] : [i, old, now]))
+  const bTrace = ROOM_MEASURES && action.buildings ? savingStepTrace(action, undo) : null
+  const cells = stepCells(action)
+  const baseWords = changeWords(steps, action.elevations.length > 0, undo)
+  const combinedWords = [bTrace?.words, baseWords].filter(Boolean).join('・')
+  const words = action.views ? (undo ? '読みこむ前の世界にもどりました' : '読みこんだ世界になりました') : combinedWords
   // The bars are as they stay before it is measured what they leave free.
   drawEditor()
   const elsewhere = !action.views && cells.size > 0 && !bringIntoView(cells)
   notifyEdit((undo ? '1つもどす：' : '1つすすめる：') + words + (elsewhere ? '（ほかの所も）' : ''))
-  if (cells.size) trace = { cells, came: steps.some(([, , now]) => (now ?? 0) >= 8) }
+  if (cells.size) trace = { cells, came: Boolean(bTrace?.came) || steps.some(([, , now]) => (now ?? 0) >= 8) }
 }
 function boxOf(cells) {
   let [x0, z0, x1, z1] = [W, H, 0, 0]

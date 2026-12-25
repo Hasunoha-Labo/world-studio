@@ -23,9 +23,95 @@ const LAYOUT_SIZES = [
 // `just` gives the seed: always the same one, or a new one for `just explore`. SEED=… repeats a failing run.
 // Every message of a generated case carries it.
 const seed = Number(process.env.SEED) || Math.floor(Math.random() * 2 ** 31)
-const rules = () => import('./shared/work.mjs')
-const samples = () => import('../site/test/samples.mjs')
-const fileEntry = (name) => pathToFileURL(__dirname + '/Goccha-' + name + '.html').href
+const isRoomTest = process.env.TEST_ROOM_MEASURES === '1'
+const V1_PIECE = { b: 'bed', t: 'tavern_table', c: 'reception_desk', f: 'campfire', r: 'round_rug' }
+const V1_GOAL = { b: 'bed', t: 'tavern_table', c: 'reception_desk', f: 'fire' }
+const V1_USE = { workshop: 'smithy', other: 'house' }
+function v1WorkToV2(w) {
+  const things = []
+  const rows = (w.rows ?? []).map((row, z) =>
+    [...row]
+      .map((ch, x) => {
+        const piece = V1_PIECE[ch]
+        if (!piece) return ch
+        things.push({ piece, at: [x, z], facing: 'south' })
+        return '.'
+      })
+      .join(''),
+  )
+  const goals = (w.goals ?? []).map((g) => V1_GOAL[g] ?? g)
+  const out = {
+    format: 'goccha.building',
+    version: 2,
+    title: w.title,
+    author: w.author,
+    note: w.note ?? '',
+    goals,
+    building: { at: [0, 0], use: V1_USE[w.use] ?? w.use ?? 'inn', storeys: [{ rows, things }] },
+  }
+  if (w.parent !== undefined) out.parent = w.parent
+  return out
+}
+let roomCatalog
+const getRoomCatalog = () => {
+  if (!roomCatalog) {
+    const fs = require('node:fs')
+    roomCatalog = {
+      furniture: JSON.parse(fs.readFileSync(__dirname + '/kit/furniture.json', 'utf8')).catalog,
+      exterior: JSON.parse(fs.readFileSync(__dirname + '/kit/exterior.json', 'utf8')).catalog,
+    }
+  }
+  return roomCatalog
+}
+const rules = async () => {
+  const mod = await import('./shared/work.mjs')
+  if (!isRoomTest) return mod
+  const b = await import('./shared/building.mjs')
+  const cat = getRoomCatalog()
+  const pieces = new Set(cat.furniture.pieces.map((p) => p.id))
+  const parseWork = (input) => {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return { error: 'shape' }
+    if (input.format !== 'goccha.building' || input.version !== 2) return { error: 'format' }
+    const title = mod.cleanText(input.title, mod.LIMITS.title, 1)
+    const author = mod.cleanText(input.author, mod.LIMITS.author, 1)
+    const note = mod.cleanText(input.note ?? '', mod.LIMITS.note)
+    if (title === null || author === null || note === null) return { error: 'text' }
+    if (!Array.isArray(input.goals) || input.goals.length < 1 || input.goals.length > mod.LIMITS.goals)
+      return { error: 'goals' }
+    if (!input.goals.every((g) => typeof g === 'string' && (g === 'fire' || pieces.has(g)))) return { error: 'goals' }
+    if (!b.checkBuilding(input.building, cat).ok) return { error: 'rows' }
+    return {
+      work: {
+        format: 'goccha.building',
+        version: 2,
+        title,
+        author,
+        note,
+        goals: [...input.goals],
+        parent: input.parent ?? null,
+        building: input.building,
+      },
+    }
+  }
+  const unreachable = (w) => {
+    const r = b.reachBuilding(w.building, cat)
+    if (!r.ok) return [...w.goals]
+    return w.goals.filter((g) => !r.goalReached(g))
+  }
+  return { ...mod, parseWork, unreachable }
+}
+const samples = async () => {
+  const mod = await import('../site/test/samples.mjs')
+  if (!isRoomTest) return mod
+  return {
+    ...mod,
+    plain: (more = {}) => v1WorkToV2(mod.plain(more)),
+    work: (r, more = {}) => v1WorkToV2(mod.work(r, more)),
+  }
+}
+const roomPrefix = isRoomTest ? 'Room-' : ''
+const filePath = (name) => __dirname + '/Goccha-' + roomPrefix + name + '.html'
+const fileEntry = (name) => pathToFileURL(filePath(name)).href
 // A stream of numbers for case n of a run: roll(low, high).
 function dice(n) {
   let state = (seed + n * 7919) >>> 0
@@ -78,7 +164,7 @@ async function fingers(page) {
     cdp.send('Input.dispatchTouchEvent', {
       type,
       timestamp: at,
-      touchPoints: points.map(([x, y], id) => ({ x, y, id, radiusX: 4, radiusY: 4, force: 1 })),
+      touchPoints: points.map(([x, y, id], k) => ({ x, y, id: id ?? k, radiusX: 4, radiusY: 4, force: 1 })),
     })
   // Two fingers given by their midpoint, distance and angle.
   const pair = ({ x, y, spread, angle }) => [
@@ -94,9 +180,10 @@ async function fingers(page) {
       Promise.resolve(),
     )
   return {
-    start: (points) => send('touchStart', points),
-    move: (points) => send('touchMove', points),
-    end: () => send('touchEnd', []),
+    start: (points, at) => send('touchStart', points, at),
+    move: (points, at) => send('touchMove', points, at),
+    // Lifts these fingers, each [x, y, which], or all of them.
+    end: (points = []) => send('touchEnd', points),
     async two(from, to, steps = 24) {
       await send('touchStart', pair(from))
       await inTurn(steps, (i) => send('touchMove', pair(blend(from, to, i / steps))))
@@ -139,8 +226,9 @@ const patient = (page) =>
     addEventListener(
       'pointerdown',
       () => {
-        for (const control of guard.seen.values()) control.since = -Infinity
+        for (const control of guard.seen.values()) control.since = control.moved = -Infinity
         guard.last = null
+        if (waited()) toldSince = -Infinity
         lastErased.at = -Infinity
       },
       true,
@@ -208,6 +296,7 @@ function visitor(page, touch) {
       future: JSON.stringify(future),
       stamps: JSON.stringify(stamps),
       theirs: JSON.stringify([...theirs].toSorted((a, b) => a[0] - b[0])),
+      ...(ROOM_MEASURES && { buildings: JSON.stringify(worldBuildings) }),
     }))
   const view = () => page.evaluate(() => ({ ...camera }))
   // Waits until the world is on the device as it is on the page. Not the view: that may still be on its
@@ -259,12 +348,30 @@ function visitor(page, touch) {
     if (await page.evaluate(() => Boolean(playing.result))) return true
     const target = await page.evaluate(() => {
       const routes = []
-      for (const [i, v] of draft) {
-        if (!onStage(i) || partChar[Math.floor(v / 8)] !== playing.left[0]) continue
-        for (const n of [i + 1, i - 1, i + W, i - W]) {
-          if (!walkable(n, true)) continue
-          const steps = n === playing.at ? 1 : pathfind([playing.at, n]).length
-          if (steps) routes.push([steps, n])
+      if (ROOM_MEASURES) {
+        const plan = roomPlan()
+        for (const cl of plan.clusters) {
+          for (const [i, list] of cl.thingsByCell) {
+            if (!onStage(i) || !list.some((e) => goalMatchesPiece(playing.left[0], e.thing.piece, BuildingCatalog)))
+              continue
+            const cands = walkable(i) ? [i] : []
+            for (const n of [i + 1, i - 1, i + W, i - W]) {
+              if (walkable(n) && roomCanCross(n, i)) cands.push(n)
+            }
+            for (const n of cands) {
+              const steps = n === playing.at ? 1 : pathfind([playing.at, n]).length
+              if (steps) routes.push([steps, n])
+            }
+          }
+        }
+      } else {
+        for (const [i, v] of draft) {
+          if (!onStage(i) || partChar[Math.floor(v / 8)] !== playing.left[0]) continue
+          for (const n of [i + 1, i - 1, i + W, i - W]) {
+            if (!walkable(n, true)) continue
+            const steps = n === playing.at ? 1 : pathfind([playing.at, n]).length
+            if (steps) routes.push([steps, n])
+          }
         }
       }
       routes.sort((a, b) => a[0] - b[0] || a[1] - b[1])
@@ -279,7 +386,14 @@ function visitor(page, touch) {
   // Starts a play of a work that is not kept anywhere, as a work opened from a link is.
   const play = (work) =>
     page.evaluate(
-      (w) => startPlay({ work: parseWork(w).work, id: null, kept: null, played: null, cleared: null }),
+      (w) =>
+        startPlay({
+          work: (ROOM_MEASURES ? savingReadWork(w) : parseWork(w)).work,
+          id: null,
+          kept: null,
+          played: null,
+          cleared: null,
+        }),
       work,
     )
 
@@ -296,9 +410,23 @@ function visitor(page, touch) {
   const roomForStamp = (far = 12) =>
     page.evaluate((from) => {
       const [x, z] = pos(sampleSite)
+      const effectiveRows = () => {
+        if (!ROOM_MEASURES) return stamp.rows
+        const b = savingStampBuilding()
+        const grid = b.storeys[0].rows.map((r) => [...r])
+        const things = Array.isArray(b.storeys[0].things) ? b.storeys[0].things : []
+        for (const th of things) {
+          const [tx, tz] = th.at
+          if (grid[tz]?.[tx] === '.') {
+            const p = PIECE_TO_OLD_PART[th.piece]
+            if (p && (grid[tz][tx] === '.' || p !== RUG)) grid[tz][tx] = partChar[p] ?? '.'
+          }
+        }
+        return grid.map((r) => r.join(''))
+      }
       for (let ring = from; ring < from + 80; ring++)
         for (const i of [cell(x + ring, z), cell(x - ring, z), cell(x, z + ring), cell(x, z - ring)])
-          if (innPlan(i)) return { site: i, rows: stamp.rows, frame: stampFrame(i) }
+          if (innPlan(i)) return { site: i, rows: effectiveRows(), frame: stampFrame(i) }
       return null
     }, far)
 
@@ -390,7 +518,10 @@ function visitor(page, touch) {
           [(box.left + box.right) / 2, box.bottom - 3],
         ]
         for (const [x, y] of points) {
-          const outside = x < seenIn.left || y < seenIn.top || x > seenIn.right || y > seenIn.bottom
+          // Where a list ends between two pixels, the browser gives the last one to what comes after it.
+          const edge = seenIn.scrolls ? 1 : 0
+          const outside =
+            x < seenIn.left + edge || y < seenIn.top + edge || x > seenIn.right - edge || y > seenIn.bottom - edge
           // Out of a list that scrolls: it can be scrolled to. Out of the screen, or of a box that
           // only cuts: it is gone.
           if (outside && seenIn.scrolls) continue
@@ -553,6 +684,7 @@ module.exports = {
   dice,
   rules,
   samples,
+  filePath,
   fileEntry,
   visitor,
   leave,

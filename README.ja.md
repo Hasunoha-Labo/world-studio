@@ -6,7 +6,7 @@ World Studioは、世界モデルを備えたボクセルシミュレーショ�
 
 ## 体験版で遊ぶ
 
-[オフライン体験版をダウンロードする（HTML、約3.1 MB）](https://github.com/Hasunoha-Labo/world-studio/releases/download/offline-2026-12-23/Goccha-Build.html?download=1)
+[オフライン体験版をダウンロードする（HTML、約3.2 MB）](https://github.com/Hasunoha-Labo/world-studio/releases/download/offline-2026-12-25/Goccha-Build.html?download=1)
 
 保存した **Goccha-Build.html** をWebGLに対応したブラウザで開きます。画面は日本語です。地形データが入っているので、ゲーム本体や開発環境をインストールせずに遊べます。
 
@@ -14,7 +14,15 @@ World Studioは、世界モデルを備えたボクセルシミュレーショ�
 2. 探してほしいものを三つまで決めます。「あそぶ」を選び、建物の外から歩いてみます。
 3. 歩いた道と、タップしても行けなかった場所を確認します。壁や入口を動かして、もう一度試してみてください。
 
+作ったものは「けしゴム」で一つずつ消せます。スマートフォンでも、指一本で作り、二本で見回せます。
+
 作りかけの世界はブラウザに残ります。別に保存したいときはファイルに書き出せます。作品を共有する「棚」はオフラインでは使えません。
+
+## 作った地形をゲームで歩く
+
+地面と高さだけを変えた世界は、[goccha-v2](https://github.com/Hasunoha-Labo/goccha-v2/blob/main/README.ja.md) で歩けます。「保存・読みこみ」から「ファイルに保存」を選び、ゲームの「ニューゲーム」から「描いた地図」を開いてください。
+
+部屋のある世界はまだゲームで開けません。ゲームと同じ家具と外観で部屋をつくり、その家にゲームの中で入れるように開発を進めています。
 
 ## ソースからオフライン版を作る
 
@@ -44,9 +52,12 @@ npm test
 | --- | --- |
 | [building.js](world/building.js) と [terrain.js](world/terrain.js) | 建物や地形を編集します。 |
 | [studio-play.js](world/studio-play.js) | 作品を遊べる状態にして、歩いた経路を記録します。 |
+| [eraser.js](world/eraser.js) | 画面で見えている物を、上から一つずつ消します。 |
+| [game-map.mjs](world/shared/game-map.mjs) と [building.mjs](world/shared/building.mjs) | 建物と地形をゲームの地図の形式にする計算です。まだ画面からは使えません。 |
+| [kit](world/kit/) | goccha-v2から取りこんだ家具と外観の部品です。 |
 | [work.mjs](world/shared/work.mjs) | ブラウザ側とWorker側で作品やプレイ記録を検証します。 |
 | [site](site/) | Cloudflare WorkerとD1で作品共有用のAPIを提供します。 |
 
-開発時のコミット `38a790c` をもとに、エディタ、生成済みの世界、作品共有のコード、[データベースの初期設定](site/migrations/0001_shelf.sql) を収録しました。設定ファイルのデータベースIDは仮の値です。本番サービスへの接続情報、認証情報、公開先、展示用PCの設定は含みません。
+2026年12月25日のコミット `8ad3e19` をもとに、エディタ、生成済みの世界、作品共有のコード、[データベースの初期設定](site/migrations/0001_shelf.sql) を収録しました。設定ファイルのデータベースIDは仮の値です。本番サービスへの接続情報、認証情報、公開先、展示用PCの設定は含みません。
 
 [経路を選ぶ処理だけを試す](https://github.com/Hasunoha-Labo/research/blob/main/world-studio/README.ja.md)

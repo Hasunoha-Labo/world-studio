@@ -8,13 +8,13 @@ const FLOOR = 6,
   TABLE = 12,
   FIRE = 13,
   RUG = 14,
-  REMOVE = -1,
   STAMP = -2
 let building = false,
   part = 0,
   viewMode = 'plan',
   walker = null
 function partAt(i, previous) {
+  if (ROOM_MEASURES) return savingPartAt(i)
   const v = previous?.has(i) ? previous.get(i) : draft.get(i)
   const o = floor((v || 0) / 8)
   return o >= FLOOR ? o : 0
@@ -29,36 +29,33 @@ const sampleSite = cell(760, 756)
 const stamp = { rows: footprint, at: null }
 function suitable(i) {
   const v = draft.get(i) ?? baseAt(i)
-  return (v < 8 || v >= FLOOR * 8) && allowed(i, addItem(v % 8, FLOOR))
+  return (v < 8 || v >= FLOOR * 8 || (ROOM_MEASURES && hasBuildingCell(i))) && allowed(i, addItem(v % 8, FLOOR))
 }
 function paintPart(i) {
+  if (ROOM_MEASURES) {
+    savingPaintPart(i)
+    return
+  }
   const g = (draft.get(i) ?? baseAt(i)) % 8
-  if (part === REMOVE) {
-    if (!partAt(i) || stroke.cells.has(i) || justErased(i)) return
-  } else if (!suitable(i)) {
+  if (!suitable(i)) {
     stroke.message = '平らな空き地にだけ置けます'
     return
   }
   if (!draft.has(i) && draft.size >= MAX_CELLS) {
-    stroke.message = '変えられるのは 4,096 マスまでです。どこかを「けしゴム」で消してね'
+    stroke.message = FULL_MAP
     return
   }
   if (!stroke.cells.has(i)) stroke.cells.set(i, draft.get(i))
-  setCell(i, part === REMOVE ? withoutPart(i, g) : addItem(g, part))
-}
-// Every part is drawn on a floor of its own cell. The eraser takes the part and leaves that floor;
-// a floor that is erased leaves the ground.
-function withoutPart(i, g) {
-  return partAt(i) === FLOOR ? g : addItem(g, FLOOR)
+  setCell(i, addItem(g, part))
 }
 // Where the stamp lies when its middle is on cell i: [left, top, columns, rows].
 function stampFrame(i) {
-  const [x, z] = pos(i),
-    w = stamp.rows[0].length,
-    h = stamp.rows.length
+  const [x, z] = pos(i)
+  const [w, h] = ROOM_MEASURES ? savingStampSize() : [stamp.rows[0].length, stamp.rows.length]
   return [x - (w >> 1), z - (h >> 1), w, h]
 }
 function innPlan(i) {
+  if (ROOM_MEASURES) return savingInnPlan(i)
   const [left, top, w, h] = stampFrame(i),
     plan = new Map()
   if (left < 0 || top < 0 || left + w > W || top + h > H) return null
@@ -75,6 +72,10 @@ function innPlan(i) {
   return plan
 }
 function focusInn(i) {
+  if (ROOM_MEASURES) {
+    roomFocusInn(i)
+    return
+  }
   const [x, z] = pos(i)
   Object.assign(camera, {
     x: x + 0.5,
@@ -90,6 +91,10 @@ function focusInn(i) {
   }
 }
 function placeInn(i) {
+  if (ROOM_MEASURES) {
+    savingPlaceInn(i)
+    return
+  }
   const plan = innPlan(i)
   if (!plan) {
     notifyEdit('ここには置けません（' + stampSize() + ' マスの平らな空き地が必要です）')
@@ -127,6 +132,10 @@ function joinCorner(from, to) {
 // The work on the stamp, drawn where it would stand: its place and which way it faces can be seen
 // before it is put down. Cells that hold a part already keep showing that part.
 function drawStampPreview(span) {
+  if (ROOM_MEASURES) {
+    roomDrawStampPreview(span)
+    return
+  }
   if (!placing || stamp.at === null || part !== STAMP || viewMode !== 'plan' || walker) return
   const [left, top, w, h] = stampFrame(stamp.at),
     ghost = new Map()
@@ -170,6 +179,7 @@ function stampSpot() {
 function toggleBuilding(on) {
   if (stroke) return
   stop()
+  const entering = on && !building
   if (!on) giveUpPlacing()
   building = on
   walker = null
@@ -182,6 +192,7 @@ function toggleBuilding(on) {
   if (on) {
     part = 0
     viewMode = ''
+    if (ROOM_MEASURES && entering) camera.a = ROOM_YAW
     buildingView('plan')
   } else {
     selectTool('move')
@@ -192,22 +203,33 @@ function toggleBuilding(on) {
 function choosePart(id) {
   if (stroke) return
   part = id
-  compare(false)
+  erasing = false
   notifyEdit('')
-  // While a work is on the stamp, the inn's button is not what is being placed.
-  for (const b of $('parts').children) b.setAttribute('aria-pressed', +b.dataset.part === part && !placing)
+  compare(false)
+  showHeld()
 }
 function buildingView(mode) {
   if (stroke) return
   const gaveUp = mode !== 'plan' && giveUpPlacing()
   walker = null
+  erasing = false
   stop()
+  notifyEdit('')
   compare(false)
   hover = null
-  notifyEdit('')
   const failed = mode === 'walk' && !startWalk()
   if (failed) mode = 'plan'
-  if (viewMode !== mode) camera.p = mode === 'outside' ? 0.6 : mode === 'walk' ? 0.89 : 1.03
+  if (viewMode !== mode) {
+    camera.p = ROOM_MEASURES
+      ? mode === 'outside'
+        ? 0.6
+        : ROOM_PITCH
+      : mode === 'outside'
+        ? 0.6
+        : mode === 'walk'
+          ? 0.89
+          : 1.03
+  }
   viewMode = mode
   $('parts').hidden = mode !== 'plan'
   $('overhead').hidden = mode !== 'plan'
@@ -230,7 +252,7 @@ function toggleAngle() {
   if (stroke) return
   stop()
   if (camera.p > 1.54) {
-    Object.assign(camera, planAngle || { a: -0.32, p: 1.03 })
+    Object.assign(camera, planAngle || (ROOM_MEASURES ? { a: ROOM_YAW, p: ROOM_PITCH } : { a: -0.32, p: 1.03 }))
     planAngle = null
   } else {
     planAngle = { a: camera.a, p: camera.p }
@@ -242,17 +264,17 @@ function toggleAngle() {
 }
 function buildingHUD() {
   updateAngleButton()
+  $('altitude').hidden = true
   let d = '',
     line = ''
-  if (original) line = 'はじめの地図です。つくるときは「いまの地図」をおしてね'
+  if (original) line = FIRST_MAP
   else if (viewMode === 'outside') line = say.view
   else {
     if (playing) line = playLine()
     else if (walker) line = (indoors(walker.at) ? '建物の中　' : '外　') + say.walk
     else if (part === 0) line = say.view
     else if (part === STAMP) line = stampLine()
-    else if (canNudge()) line = NUDGE_LINE
-    else if (part === REMOVE) line = 'おした物を消す・ゆかは最後に消える・' + say.turn
+    else if (nudgeLine()) line = NUDGE_LINE
     else
       line =
         part === FLOOR
@@ -265,7 +287,7 @@ function buildingHUD() {
     else if (spot !== null && !canNavigate() && (!walker || spot !== walker.at)) {
       const [x, z] = pos(spot),
         [left, top, w, h] = stamping ? stampFrame(spot) : [x, z, 1, 1]
-      const ok = walker ? walkable(spot) : stamping ? innPlan(spot) : part === REMOVE ? partAt(spot) : suitable(spot)
+      const ok = walker ? walkable(spot) : stamping ? innPlan(spot) : suitable(spot)
       const y = elevation(x + 0.5, z + 0.5) + 0.13
       d =
         'M' +
@@ -282,7 +304,7 @@ function buildingHUD() {
     }
   }
   $('brush').setAttribute('d', d)
-  writeSentence(original ? line : message || line)
+  writeSentence(original ? line : message || waited() || line)
   $('stampBar').hidden = !placing || part !== STAMP
   if (placing) {
     // It is put down only where it is seen to stand; from anywhere else the way back to it is shown.
@@ -290,10 +312,14 @@ function buildingHUD() {
     $('stampPut').hidden = !seen
     $('stampSee').hidden = seen
     $('stampPut').setAttribute('aria-disabled', !innPlan(stamp.at))
+    $('stampTurn').hidden = ROOM_MEASURES && (stamp.validTurns?.length ?? 1) <= 1
   }
   document.querySelector('main').classList.toggle('placing', !$('stampBar').hidden)
 }
-const stampSize = () => stamp.rows[0].length + ' × ' + stamp.rows.length
+const stampSize = () => {
+  const [w, h] = ROOM_MEASURES ? savingStampSize() : [stamp.rows[0].length, stamp.rows.length]
+  return w + ' × ' + h
+}
 function stampLine() {
   if (!placing) return '宿屋を置く所を' + say.press + '（' + stampSize() + ' マス）'
   if (!stampSeen()) return '置く所が見えていません。「置く所を見る」をおしてね'
@@ -366,6 +392,7 @@ function exteriorGround(lot) {
 // surrounding wall loops even when no floor connects them to the furnishing.
 // Diagonally touching walls also seal a four-directional walking route.
 function nearbyFootprint() {
+  if (ROOM_MEASURES) return roomNearbyFootprint()
   const remaining = new Set()
   let anchor,
     best = Infinity
@@ -417,7 +444,8 @@ function startWalk() {
     for (const j of neighbours(i)) {
       if (!exterior(j) || !neighbours(j).some((k) => walkable(k))) continue
       const [x, z] = pos(j)
-      const d = Math.hypot(x + 0.5 - camera.x, z + 0.5 - camera.z) + (partAt(i) === DOOR ? 0 : W + H)
+      const doorWay = partAt(i) === DOOR && (!ROOM_MEASURES || roomCanCross(j, i))
+      const d = Math.hypot(x + 0.5 - camera.x, z + 0.5 - camera.z) + (doorWay ? 0 : W + H)
       if (d < score) {
         score = d
         at = j
@@ -434,6 +462,7 @@ function startWalk() {
   return true
 }
 const STEP_MS = 230
+const stepMs = () => (ROOM_MEASURES ? ROOM_STEP_MS : STEP_MS)
 function walkTo(i) {
   const w = walker
   if (!valid(i) || !walkable(i)) {
@@ -447,8 +476,9 @@ function walkTo(i) {
     return
   }
   // Keep the current segment and its clock. Replace only the remaining route.
-  const now = performance.now(),
-    j = min(floor((now - w.start) / STEP_MS), w.path.length - 1)
+  const pace = stepMs(),
+    now = performance.now(),
+    j = min(floor((now - w.start) / pace), w.path.length - 1)
   const midStep = j + 1 < w.path.length
   const path = pathfind([w.path[midStep ? j + 1 : j], i])
   if (!path.length) {
@@ -457,7 +487,7 @@ function walkTo(i) {
   }
   if (midStep) {
     w.path = [w.path[j], ...path]
-    w.start += j * STEP_MS
+    w.start += j * pace
   } else {
     w.path = path
     w.start = now
@@ -479,13 +509,18 @@ function walkKey(e) {
     a = ((dir + round(camera.a / (PI / 2))) * PI) / 2
   const u = x + round(sin(a)),
     v = z - round(cos(a))
-  if (u >= 0 && u < W && v >= 0 && v < H) walkTo(cell(u, v))
+  if (u >= 0 && u < W && v >= 0 && v < H) {
+    const next = cell(u, v)
+    if (ROOM_MEASURES && !roomCanCross(walker.at, next)) notifyEdit('そこには入れません')
+    else walkTo(next)
+  }
   return true
 }
 function drawWalker() {
   const w = walker,
+    pace = stepMs(),
     now = performance.now(),
-    t = (now - w.start) / STEP_MS,
+    t = (now - w.start) / pace,
     j = min(floor(t), w.path.length - 1)
   w.at = w.path[j]
   const moving = j < w.path.length - 1,
@@ -498,7 +533,7 @@ function drawWalker() {
     // a room that was in view stays where it is. On a walk of one's own, there is room to see ahead.
     const [px, py] = project(u, v),
       [left, top, right, low] = freeScene(),
-      body = (2.2 * cos(camera.p) * height) / camera.span
+      body = ((ROOM_MEASURES ? 1.05 : 2.2) * cos(camera.p) * height) / camera.span
     const [x0, x1, y0, y1] = playing
       ? [left + 20, right - 20, top + body, low - 12]
       : [left + (right - left) * 0.17, right - (right - left) * 0.17, top + (low - top) * 0.3, low - (low - top) * 0.19]
@@ -514,8 +549,8 @@ function drawWalker() {
     w.angle = Math.atan2(a - x, b - z)
     request()
   } else w.path = [w.at]
-  const base = elevation(u, v) + (piece(floor(u), floor(v)) ? 0.137 : 0.008)
-  const frame = floor(((now - w.strideStart) * 6) / STEP_MS) % 10
+  const base = elevation(u, v) + (piece(floor(u), floor(v)) ? (ROOM_MEASURES ? ROOM_FLOOR_H : 0.137) : 0.008)
+  const frame = floor(((now - w.strideStart) * (ROOM_MEASURES ? ROOM_STRIDE_FRAMES : 6)) / pace) % 10
   groups.get(moving ? 'stride' + frame : 'traveler').list.push(u, base / zoomY, v, w.angle)
 }
 // Each reusable component is a list of cuboids. Dimensions are in world metres.
@@ -640,7 +675,8 @@ function triangles(boxes) {
 }
 // Open: walls nearest the camera are cut low and the roof is off, so the inside can be seen and reached.
 // Closed: the building as it looks from outside, and while a visitor of a work has not gone in yet.
-const partsOpen = () => building && viewMode !== 'outside' && !(playing && playing.roof)
+// With the eraser in the hand they are open wherever it was taken up: it takes nothing that a roof hides.
+const partsOpen = () => erasing || (building && viewMode !== 'outside' && !(playing && playing.roof))
 // Drawing and picking must agree on wall cutaways, rotated bays and joints.
 const componentGeometry = new Map()
 function partLayers(o, x, z, open, emit, previous) {
@@ -698,16 +734,18 @@ function drawPart(o, x, z, span, plan) {
     ])
 }
 // Whether the last pick landed on a roof.
-let pickedRoof = false
+let pickedRoof = false,
+  pickedAt = 0 // … and how high it met what it landed on
 // Orthographic ray parameterized by world height. The highest intersection
 // above the terrain is the foremost visible box, including at the map edge.
-function pickPart(px, py, gx, gz) {
+function sightLine(px, py) {
   const { a, p, span } = camera
   const [dx, dz] = delta(px - width / 2, py - height / 2 - (focusY() * cos(p) * height) / span)
-  const ox = camera.x + dx,
-    oz = camera.z + dz
-  const vx = (-sin(a) * cos(p)) / sin(p),
-    vz = (cos(a) * cos(p)) / sin(p)
+  return { ox: camera.x + dx, oz: camera.z + dz, vx: (-sin(a) * cos(p)) / sin(p), vz: (cos(a) * cos(p)) / sin(p) }
+}
+function pickPart(px, py, gx, gz) {
+  if (ROOM_MEASURES) return roomPickPart(px, py, gx, gz)
+  const { ox, oz, vx, vz } = sightLine(px, py)
   let front = gx < 0 || gz < 0 ? 0 : elevation(gx, gz),
     owner = null
   // Bound the search by the tallest component: a wall when the building is open, the chimney when not.
@@ -777,11 +815,11 @@ function pickPart(px, py, gx, gz) {
       if (o === DOOR) test([[0, 1.2, 0, 0.72, 2.2, 0.3]], turned)
       test(roofOver(x, z)[1], 0, true)
     }
+  pickedAt = front
   return owner
 }
 function partIcon(o) {
   if (o === 0 || o === STAMP) return palette.find(([k]) => k === (o ? 'house' : 'move'))[2]
-  if (o === REMOVE) return ERASER
   const boxes = partBoxes(o),
     faces = [],
     scale = isWall(o) || o === FIRE ? 9.6 : 17
@@ -825,7 +863,6 @@ function setupBuilding(restored) {
     [TABLE, 'テーブル'],
     [FIRE, 'だんろ'],
     [RUG, 'じゅうたん'],
-    [REMOVE, 'けしゴム'],
     [STAMP, '宿屋'],
   ]
   for (const [id, name] of names) {
@@ -843,6 +880,7 @@ function setupBuilding(restored) {
   $('sample').onclick = () => {
     if (stroke) return
     stopPlacing()
+    compare(false)
     if (innPlan(sampleSite)) placeInn(sampleSite)
     else if (partAt(sampleSite)) {
       focusInn(sampleSite)

@@ -100,13 +100,13 @@ function drawPlan(canvas, rows, { unit = 8, edge = 0, plays = [] } = {}) {
 }
 const planOf = (work, options) => {
   const canvas = el('canvas', { className: 'plan' })
-  drawPlan(canvas, work.rows, options)
+  if (ROOM_MEASURES) savingDrawPlan(canvas, work, options)
+  else drawPlan(canvas, work.rows, options)
   return canvas
 }
 // A work with the walks on it, and as much ground around it as the walks used.
 function walksOf(work, plays) {
-  const w = work.rows[0].length,
-    h = work.rows.length
+  const [w, h] = ROOM_MEASURES ? savingBuildingSize(work.building) : [work.rows[0].length, work.rows.length]
   const edge = plays
     .flatMap((p) => [...p.path, ...p.misses])
     .reduce((far, [col, row]) => max(far, -col, -row, col - w + 1, row - h + 1), 2)
@@ -126,45 +126,112 @@ const screenOf = (v) => [v?.name, v?.tab ?? 'mine', v?.source?.kept ?? v?.source
 // A screen with something to fill in has room for one line from the start: it says something there
 // each time what was filled in is not right, and the button that was pressed is not cut off by it.
 const ONE_LINE = '38px'
-function sayWorks({ text, kind = 'problem' } = { text: '' }) {
+function sayWorks({ text, kind = 'problem', answer } = { text: '' }) {
   const foot = $('worksSay')
+  if (answer) text = afterAnswer(foot.textContent, text)
   foot.style.minHeight = foot.offsetHeight + 'px'
   foot.className = kind
   foot.setAttribute('role', kind === 'problem' ? 'alert' : 'status')
   foot.textContent = text
 }
+// What is typed into a field with `data-secret` is not for the next person at this device. Its value says how long
+// it may stay: 'screen', while the visitor is on the screen that asks for it (the pass phrase hangs on the wall, and
+// they go to the photo of it and back); 'sight', only while they also look at the page (the admin key).
+// A field that has left the page is still held by what was made for it (the answers of its question, a press that
+// is remembered), so it is emptied before it goes.
+function forgetSecrets(fields = '[data-secret]') {
+  for (const field of $('works').querySelectorAll(fields)) field.value = ''
+}
+const outOfSight = () => forgetSecrets('[data-secret="sight"]')
 function showWorks(name, more = {}) {
   const before = screenOf(shown),
     top = $('worksBody').scrollTop
   shown = { ...more, name }
+  shown.end ??= farEnd() // of a question on it, which stays there when it is drawn again
   const { title, back = null, body, say } = VIEWS[name](shown)
   $('worksTitle').textContent = title
   $('worksBack').hidden = !back
   $('worksBack').onclick = back
+  forgetSecrets()
   $('worksBody').replaceChildren(...body.filter(Boolean))
   if (!$('works').open) openDialog($('works'))
   // The same screen stays where the visitor was reading; another one starts at its top.
   const same = screenOf(shown).every((part, k) => part === before[k])
   if (!same) $('worksSay').replaceChildren()
   if (!same) $('worksSay').style.minHeight = say ? ONE_LINE : ''
-  sayWorks(say)
+  sayWorks(say && { ...say, answer: shown.answer })
   $('worksBody').scrollTop = same ? top : 0
   $('worksBody').querySelector('.sure')?.scrollIntoView({ block: 'nearest' })
 }
-// `kept` changed under the screen (another page of the studio, or an answer from the shelf): a
-// screen that was drawn from it is drawn again.
+// ---- What happens later than a press (an answer, a word from another page) opens, closes and changes no
+// screen: by then the visitor may be anywhere, and in the middle of something. Only the screen that has been
+// waiting for that very answer since the press goes on to what came of it. A screen that shows what has changed
+// is drawn again as it stands, where it was read, with the same control in focus.
+function redraw(v) {
+  const body = $('worksBody'),
+    { scrollTop } = body,
+    { textContent, className } = $('worksSay'),
+    focused = body.contains(document.activeElement) && document.activeElement
+  showWorks(v.name, v)
+  body.scrollTop = scrollTop
+  // What was answered stays; that something is still going on is said for as long as it is (detailView).
+  if (!$('worksSay').textContent && className !== 'hint') sayWorks({ text: textContent, kind: className })
+  const same = (node) => node.textContent === focused.textContent && node.value === focused.value
+  if (focused) [...body.querySelectorAll('button, input')].find(same)?.focus({ preventScroll: true })
+}
+// Says what came of something that the visitor has gone on from, wherever they are now.
+function aside(text, kind = 'problem') {
+  if (onScreen()) sayWorks({ text, kind, answer: true })
+  else if ($('project').open) $('error').textContent = afterAnswer($('error').textContent, text)
+  else tellLater(text)
+}
+// One answer does not take the place of another that still stands on its line: it is said behind it.
+let answered = ''
+function afterAnswer(there, text) {
+  if (there && there === answered) text = there.includes(text) ? there : there + text
+  return (answered = text)
+}
+// The line for it beside the scene may be taken by what the page says to a press, or covered: by a list, a dialog
+// or the map as it was. Then it waits. Once it is there it stays for as long as it takes to read, whatever is
+// pressed meanwhile, and goes with the next press. Outside the editor the line is there for this alone.
+let untold = '',
+  toldSince = Infinity // since when it can be read
+const waited = () => (toldSince < Infinity ? untold : '')
+function tellLater(text) {
+  const before = untold
+  if (text.includes(untold)) untold = text
+  else if (!untold.includes(text)) untold = untold.replace(/。?$/, '。') + text
+  if (untold !== before) toldSince = Infinity // with more on it, it takes its time to be read anew
+  notifyEdit('') // what was said before it has been there to be read
+}
+function tellUntold() {
+  const free = Boolean(untold) && !message && !original && !document.querySelector('dialog[open]')
+  document.querySelector('main').classList.toggle('told', free && !editing)
+  const { display, visibility } = free ? getComputedStyle($('notice')) : {}
+  toldSince = display !== 'none' && visibility === 'visible' ? min(toldSince, performance.now()) : Infinity
+  if (waited() && !editing) writeSentence(untold)
+}
+// A press lets go of what has been read. One in a dialog is not about the line behind it.
+function heedTold() {
+  if (document.querySelector('dialog[open]')) toldSince = Infinity
+  if (performance.now() - toldSince < READ) return
+  untold = ''
+  toldSince = Infinity
+  request()
+}
+// `kept` changed under the screen (another page of the studio, or an answer from the shelf).
 function refreshWorks() {
   const v = onScreen(),
     item = v?.source?.kept
-  if (v?.name === 'list' && screenOf(v)[1] === 'mine') showWorks('list', v)
-  if (!item || !['detail', 'post'].includes(v.name) || (v.name === 'post' && asking.has(item))) return
-  if (!kept.includes(item)) showWorks('list', { message: SHELF_WORDS.gone })
-  else if (v.name === 'post') {
-    // What was typed stays, for as long as there is something to post.
-    if (item.id) showWorks('detail', { source: v.source, message: postWords({ item, problem: 'there' }) })
-  }
+  if (v?.name === 'list' && screenOf(v)[1] === 'mine') redraw(v)
+  if (!item || !['detail', 'post'].includes(v.name)) return
   // A question that was asked about a work that stands otherwise by now is not the question any more.
-  else showWorks('detail', { ...v, confirm: v.about === standing(item) ? v.confirm : null })
+  if (v.name === 'detail')
+    redraw({ ...v, confirm: kept.includes(item) && v.about === standing(item) ? v.confirm : null })
+  // What was typed stays.
+  else if (asking.has(item)) return
+  else if (item.id && kept.includes(item)) sayWorks({ text: postWords({ item, problem: 'there' }), kind: 'good' })
+  if (!kept.includes(item)) sayWorks({ text: SHELF_WORDS.gone })
 }
 // Kept works the shelf is being asked about, each with what the page says meanwhile, and what became
 // of one whose work was not on screen when the answer came. The answer itself is kept with the work
@@ -173,17 +240,20 @@ const asking = new Map()
 const news = new Map()
 function tell(item, told) {
   const v = onScreen()
-  const here = v?.source?.kept === item && ['detail', 'post'].includes(v.name)
-  if (!kept.includes(item)) {
+  if (v?.source?.kept === item && ['detail', 'post'].includes(v.name)) {
+    showWorks('detail', { source: v.source, ...told, answer: true })
     // Deleted on another page meanwhile.
-    if (here) showWorks('list', { message: SHELF_WORDS.gone + (told.message ?? '') })
-  } else if (here) showWorks('detail', { source: v.source, ...told })
-  else {
-    news.set(item, told)
-    refreshWorks()
+    if (!kept.includes(item))
+      sayWorks({ text: [...new Set([SHELF_WORDS.gone, told.message ?? told.problem])].join('') })
+    return
   }
+  if (kept.includes(item)) news.set(item, told)
+  refreshWorks()
+  // That it was done can be seen at the work. That it was not is said now: it may never be looked at again.
+  if (told.problem) aside('「' + item.work.title + '」：' + told.problem)
 }
 function closeWorks() {
+  forgetSecrets() // at once: that it was closed is heard of a moment later
   if ($('works').open) $('works').close()
 }
 function openWorks() {
@@ -206,7 +276,12 @@ const card = (source, onclick) =>
       'span',
       {},
       el('strong', { text: source.work.title }),
-      el('span', { text: source.work.author + ' さん・' + USE_WORDS[source.work.use] }),
+      el('span', {
+        text:
+          source.work.author +
+          ' さん・' +
+          (ROOM_MEASURES ? savingUseWord(savingWorkUse(source.work)) : USE_WORDS[source.work.use]),
+      }),
       source.kept?.id && source.played === null
         ? el('span', {
             text: source.kept.back ? '消したあとで棚に出たので、もどってきました' : '棚に出してあります',
@@ -228,20 +303,41 @@ function listView(v) {
     say: text ? { text } : undefined,
   }
 }
+// A work that was deleted, where it was: a press brings it back.
+function goneCard(item) {
+  const node = card(keptSource(item), () => {
+    const back = bringBack(item)
+    showWorks('list', back ? {} : { message: KEEP_WORDS.full })
+  })
+  node.classList.add('gone')
+  node.lastElementChild.querySelector('.tag')?.remove()
+  node.lastElementChild.append(el('span', { text: 'もどす', className: 'tag' }))
+  return node
+}
 function mineList() {
+  const cards = listed().map((item) =>
+    gone.has(item) ? goneCard(item) : card(keptSource(item), () => showWorks('detail', { source: keptSource(item) })),
+  )
   return [
     editing ? action('＋ いまの建物を作品にする', makeWork, 'main') : null,
     store ? null : line('このブラウザでは、作品を残しておけません。閉じる前に「ファイルに保存」をしてね。', 'hint'),
-    ...kept.map((item) => card(keptSource(item), () => showWorks('detail', { source: keptSource(item) }))),
-    store && (strange.length || !storedWorks())
+    ...cards,
+    store && (strange.length || leftNames().some((name) => name.startsWith('goccha.works.')))
       ? line(
-          'この端末には、いまの画面では開けない作品が残っています。消えてはいません。「保存・読みこみ」から、ファイルに取り出せます。',
+          'この端末には、いまの画面では開けない作品が残っています。消えてはいません。' +
+            (editing ? named('menu', '保存・読みこみ') + 'から、ファイルに取り出せます。' : ''),
           'hint',
         )
       : null,
-    kept.length
+    cards.length
       ? null
-      : line('まだ作品がありません。「建物」で建物をつくったら、「いまの建物を作品にする」をおしてね。', 'hint'),
+      : line(
+          'まだ作品がありません。' +
+            (editing
+              ? named('tools', '建物') + 'で建物をつくったら、「いまの建物を作品にする」をおしてね。'
+              : '「' + $('studio').textContent + '」で建物をつくると、作品にできます。'),
+          'hint',
+        ),
     action('ファイルから読む', () => $('workFile').click()),
   ]
 }
@@ -253,7 +349,7 @@ function shelfCards(v) {
     loadShelf(v, true)
   }
   return [
-    // The list holds no notes: the work is asked for again, whole, as a link to it would get it.
+    // Asked for again, as a link to it would get it: it may have been taken down since.
     ...(v.works ?? []).map((source) => card(source, () => openLinked(source.id, 'shelf'))),
     v.works && !v.works.length && !v.problem ? line('棚には、まだ作品がありません。', 'hint') : null,
     v.problem ? action('もう一度ためす', more) : null,
@@ -278,9 +374,10 @@ async function loadShelf(v, again = false) {
 
 // ---- Making a work of the building in view.
 const BUILDING_WORDS = {
-  none: 'まだ建物がありません。「建物」でゆかやかべを置いてから、もう一度おしてね。',
-  far: '作品にしたい建物を画面のまん中に映してから、もう一度おしてね。',
-  large: '建物が大きすぎます。たても横も ' + LIMITS.size + ' マスまでにしてね。',
+  none: () => 'まだ建物がありません。' + named('tools', '建物') + 'でゆかやかべを置いてから、もう一度おしてね。',
+  far: () => '作品にしたい建物を画面のまん中に映してから、もう一度おしてね。',
+  large: () => '建物が大きすぎます。たても横も ' + LIMITS.size + ' マスまでにしてね。',
+  ...(ROOM_MEASURES ? { bytes: () => BUILDING_FULL_MSG } : null),
 }
 const WORK_WORDS = {
   title: '題名を 1〜' + LIMITS.title + ' 文字で入れてね。',
@@ -299,10 +396,14 @@ const KEEP_WORDS = {
   play: 'この端末がいっぱいで、この記録は残せませんでした。',
 }
 function makeWork() {
+  if (ROOM_MEASURES) {
+    savingMakeWork()
+    return
+  }
   const made = buildingRows()
   const present = made.problem ? [] : [...GOALS].filter((g) => made.rows.some((row) => row.includes(g)))
   const message =
-    BUILDING_WORDS[made.problem] ??
+    BUILDING_WORDS[made.problem]?.() ??
     (present.length
       ? null
       : [...GOALS].map(goalWord).join('・') + 'のどれかを置くと、作品にできます。あそぶ人がそれをさがします。')
@@ -351,6 +452,7 @@ function formView(v) {
         if (enterKey(e)) e.target.blur()
       },
     })
+  const useList = ROOM_MEASURES ? SAVING_USES : USES
   const uses = el(
     'select',
     {
@@ -359,7 +461,9 @@ function formView(v) {
         heard()
       },
     },
-    ...USES.map((use) => el('option', { value: use, text: USE_WORDS[use], selected: use === v.use })),
+    ...useList.map((use) =>
+      el('option', { value: use, text: ROOM_MEASURES ? savingUseWord(use) : USE_WORDS[use], selected: use === v.use }),
+    ),
   )
   const toggle = (g) => {
     const on = v.goals.includes(g)
@@ -375,7 +479,7 @@ function formView(v) {
     say: { text: v.problem ?? '' },
     back: () => showWorks('list'),
     body: [
-      planOf({ rows: v.rows }, { unit: 16 }),
+      planOf(ROOM_MEASURES ? { version: 2, building: v.building } : { rows: v.rows }, { unit: 16 }),
       v.origin ? line('「' + v.origin.title + '」をもとにした作品として残ります。', 'hint') : null,
       sidewaysHelp(),
       field('題名', input('title'), LIMITS.title + ' 文字まで'),
@@ -393,7 +497,7 @@ function formView(v) {
             el(
               'button',
               { 'aria-pressed': String(v.goals.includes(g)), onclick: () => toggle(g) },
-              partIconOf(legend[g]),
+              ROOM_MEASURES ? savingGoalIcon(g) : partIconOf(legend[g]),
               goalWord(g),
               v.found.has(g) ? null : el('small', { text: 'まだ行けない' }),
             ),
@@ -405,6 +509,7 @@ function formView(v) {
   }
 }
 function saveForm(v) {
+  if (ROOM_MEASURES) return savingSaveForm(v)
   const fail = (problem) => showWorks('form', { ...v, problem })
   const draw = (parent) =>
     parseWork({
@@ -439,17 +544,19 @@ function saveForm(v) {
 function detailView(v) {
   const s = v.source,
     { work } = s,
-    item = s.kept
+    // One that another page deleted is a work to look at and to play, and no more than that.
+    item = kept.includes(s.kept) ? s.kept : null
   // What the shelf answered while this work was not on screen.
   if (news.has(item)) {
     Object.assign(v, news.get(item))
     news.delete(item)
   }
   const told = v.message ?? v.problem ?? asking.get(item)
-  const onShelf = Boolean(item?.id && item.key)
+  const onShelf = Boolean(item?.id && item.key),
+    busy = asking.has(item)
   const stands = !item ? null : item.asked ? 'asked' : item.id && !item.key ? 'keyless' : item.back ? 'back' : null
   const facts = [
-    work.author + ' さん・' + USE_WORDS[work.use],
+    work.author + ' さん・' + (ROOM_MEASURES ? savingUseWord(savingWorkUse(work)) : USE_WORDS[work.use]),
     'さがすもの：' + work.goals.map(goalWord).join('、'),
     s.played === null ? null : '送られた記録 ' + s.played + ' 回分・そのうちクリア ' + s.cleared + ' 回',
     s.parentTitle ? '「' + s.parentTitle + '」をもとに作られました' : null,
@@ -460,7 +567,8 @@ function detailView(v) {
     : null
   const copy = () => {
     linkBox.select()
-    const copied = (text) => showWorks('detail', { ...v, confirm: null, message: text })
+    const copied = (text) =>
+      onScreen()?.source === s && onScreen().name === 'detail' && sayWorks({ text, kind: 'good' })
     if (!navigator.clipboard) return copied('リンクをえらびました。長おしや右クリックでコピーしてね。')
     return navigator.clipboard.writeText(link).then(
       () => copied('リンクをコピーしました。'),
@@ -468,12 +576,12 @@ function detailView(v) {
     )
   }
   const ask = (confirm) =>
-    showWorks('detail', { ...v, confirm, end: otherEnd(), about: standing(item), message: null, problem: null })
-  const sure = (text, yes, run) => question({ text, yes, run, stay: () => ask(null), end: v.end })
+    showWorks('detail', { ...v, confirm, end: null, about: standing(item), message: null, problem: null })
+  const sure = (text, yes, run, final) => question({ text, yes, run, final, stay: () => ask(null), end: v.end })
   return {
     title: work.title,
     say: told ? { text: told, kind: v.message ? 'good' : v.problem ? 'problem' : 'hint' } : undefined,
-    back: () => showWorks('list', { tab: item ? 'mine' : 'shelf' }),
+    back: () => showWorks('list', { tab: s.kept ? 'mine' : 'shelf' }),
     body: [
       el(
         'div',
@@ -487,40 +595,39 @@ function detailView(v) {
       action('みんなの歩き方を見る', () => showWorks('plays', { source: s })),
       action('ファイルに保存', () => saveFile(JSON.stringify(work), 'goccha-work.json')),
       // What depends on the shelf comes last: what is above it stays in its place when that changes.
-      item && !item.id && shelfHere && !asking.has(item)
+      item && !item.id && shelfHere && !busy
         ? action('みんなの棚に出す', () => showWorks('post', { source: s }))
         : null,
       item && !asking.has(item) && STANDING_WORDS[stands] ? line(STANDING_WORDS[stands], 'hint') : null,
       item && !item.id && !shelfHere ? line(SHELF_WORDS.nowhere, 'hint') : null,
       link ? el('div', { className: 'link' }, linkBox, action('コピー', copy)) : null,
-      onShelf && shelfHere && !asking.has(item) && v.confirm !== 'lower'
+      onShelf && shelfHere && !busy && v.confirm !== 'lower'
         ? action('棚からおろす', () => ask('lower'), 'danger')
         : null,
       v.confirm === 'lower'
         ? sure(
-            '棚からおろすと、棚では見られなくなります。もう自分のワールドに置いた人や、ファイルに保存した人の手もとには残ります。おろす？',
+            '棚からおろすと、棚では見られなくなり、送られた記録も消えます。もう自分のワールドに置いた人や、ファイルに保存した人の手もとには残ります。おろす？',
             'おろす',
-            () => lowerWork(v),
+            () => {
+              lowerWork(item)
+              showWorks('detail', { source: s })
+            },
+            true,
           )
         : null,
       // A work cannot be deleted while the shelf is being asked about it: what the question says would
       // not be known to be true.
-      item && !asking.has(item) && v.confirm !== 'drop'
-        ? action('この端末から消す', () => ask('drop'), 'danger')
-        : null,
+      item && !busy && v.confirm !== 'drop' ? action('この端末から消す', () => ask('drop'), 'danger') : null,
       v.confirm === 'drop'
-        ? sure(DROP_WORDS[onShelf ? 'on' : (stands ?? 'here')], '消す', () => {
-            if (dropWork(item, v.about))
+        ? sure((item.plays.length ? PLAYS_GO : '') + DROP_WORDS[onShelf ? 'on' : (stands ?? 'here')], '消す', () => {
+            if (dropWork(item, v.about)) {
               showWorks('list', {
                 message:
-                  '「' +
-                  work.title +
-                  '」をこの端末から消しました。' +
-                  (item.id
-                    ? 'みんなの棚には残っていて、そこからまた開けます。'
-                    : 'ファイルに保存してあれば、そこからまた読めます。'),
+                  '「' + work.title + '」をこの端末から消しました。' + (item.id ? 'みんなの棚には残っています。' : ''),
               })
-            else {
+              // What brings it back is seen at once, however long the list is.
+              $('worksBody').querySelectorAll('.card')[listed().indexOf(item)]?.scrollIntoView({ block: 'center' })
+            } else {
               showWorks('detail', {
                 ...v,
                 confirm: null,
@@ -532,11 +639,9 @@ function detailView(v) {
     ],
   }
 }
-async function lowerWork(v) {
-  const item = v.source.kept,
-    { id, key } = item
+async function lowerWork(item) {
+  const { id, key } = item
   asking.set(item, '棚からおろしているところです…')
-  showWorks('detail', { source: v.source })
   const answer = await shelfCall('DELETE', '/' + encodeURIComponent(id), { key })
   asking.delete(item)
   // A work that is no longer on the shelf has been lowered already.
@@ -555,23 +660,29 @@ async function readWorkFile(e) {
   const [file] = e.target.files
   e.target.value = ''
   if (!file) return
-  const fail = () =>
-    showWorks('list', {
-      message: 'このファイルは作品として読めませんでした。「ファイルに保存」で作ったファイルをえらんでね。',
-    })
+  const from = String(screenOf(onScreen()))
+  const show = (name, more) => {
+    if (onScreen() && String(screenOf(onScreen())) === from) showWorks(name, more)
+    else if (more.message) aside(more.message)
+  }
   let parsed = {}
   try {
     // A work is about 1 KB; anything much larger is some other file.
     if (file.size > 100000) throw Error()
-    parsed = parseWork(JSON.parse(await file.text()))
+    const raw = JSON.parse(await file.text())
+    parsed = ROOM_MEASURES ? savingReadWork(raw) : parseWork(raw)
   } catch {
     parsed = { error: 'shape' }
   }
-  if (parsed.error) return fail()
+  if (parsed.error) {
+    show('list', {
+      message: 'このファイルは作品として読めませんでした。「ファイルに保存」で作ったファイルをえらんでね。',
+    })
+    return
+  }
   const { item, problem } = keepWork(parsed.work)
-  return problem
-    ? showWorks('list', { message: KEEP_WORDS[problem] })
-    : showWorks('detail', { source: keptSource(item) })
+  if (problem) show('list', { message: KEEP_WORDS[problem] })
+  else show('detail', { source: keptSource(item) })
 }
 
 // ---- Putting a work on the shelf.
@@ -584,26 +695,31 @@ const STANDING_WORDS = {
     'この作品は棚に出ています。出したときに返事がとどかなかったので、ここからはおろせません。おろしたいときは、スタッフに言ってね。',
   back: 'この端末から消したあとで棚に出たので、棚からおろせるように、ここにもどってきました。',
 }
+const PLAYS_GO = 'この端末に残した歩いた記録も消えます。'
 const DROP_WORDS = {
-  here: '消すと、もとにもどせません。消す？',
-  on: 'この作品は、棚に出してあります。この端末から消すと、棚には残ったまま、自分ではおろせなくなります。おろしたいときは、先に「棚からおろす」をおしてね。それでも消す？',
+  here: '消しても、このページを閉じるまではもどせます。消す？',
+  on: 'この作品は、棚に出してあります。この端末から消してページを閉じると、棚には残ったまま、自分ではおろせなくなります。おろしたいときは、先に「棚からおろす」をおしてね。それでも消す？',
   asked:
-    'この作品は、もう棚に出ているかもしれません。この端末から消すと、棚に出ていても、自分ではおろせなくなることがあります。それでも消す？',
-  keyless: 'この作品は、棚に出してあります。この端末から消しても、棚には残ります。消すと、もとにもどせません。消す？',
+    'この作品は、もう棚に出ているかもしれません。この端末から消してページを閉じると、棚に出ていても、自分ではおろせなくなることがあります。それでも消す？',
+  keyless:
+    'この作品は、棚に出してあります。この端末から消しても、棚には残ります。このページを閉じるまではもどせます。消す？',
 }
 // What a visitor is told after asking the shelf to take a work.
-const postWords = ({ item, problem, goals }) =>
-  ({
-    null: '棚に出しました！　リンクをわたすと、すぐ開いてもらえます。',
-    there: 'この作品は、もう棚に出してあります。',
-    keyless: 'この作品は、もう棚に出ていました。',
-    room: KEEP_WORDS.shelf,
-    'key full': KEEP_WORDS.key,
-  })[problem] ?? shelfWords({ item, problem, goals })
+const postWords = ({ item, problem, goals, reason }) =>
+  problem === 'refused' && reason
+    ? reason
+    : ({
+        null: '棚に出しました！　リンクをわたすと、すぐ開いてもらえます。',
+        there: 'この作品は、もう棚に出してあります。',
+        keyless: 'この作品は、もう棚に出ていました。',
+        room: KEEP_WORDS.shelf,
+        'key full': KEEP_WORDS.key,
+      }[problem] ?? shelfWords({ item, problem, goals }))
 function postView(v) {
   const code = el('input', {
     type: 'text',
     name: 'search-code',
+    'data-secret': 'screen',
     autocomplete: 'off',
     autocapitalize: 'off',
     spellcheck: false,
@@ -631,7 +747,7 @@ function postView(v) {
     if (!answer.problem || ['there', 'keyless', 'key full'].includes(answer.problem)) {
       // What became of it is told at the work that is on the shelf, which may be another one of the same.
       const at = answer.item
-      if (at !== item && onScreen()?.source?.kept === item) showWorks('detail', { source: keptSource(at) })
+      if (at !== item && onScreen() === v) showWorks('detail', { source: keptSource(at) })
       tell(at, answer.problem === 'key full' ? { problem: text } : { message: text })
     }
     // Still on this screen: the pass phrase stays as it was typed.
@@ -680,7 +796,7 @@ function postView(v) {
 function playsView(v) {
   const s = v.source
   // Plays kept on this device are at hand; the shelf's are fetched.
-  if (!v.plays && !(s.id && shelfHere)) v.plays = s.kept?.plays ?? []
+  if (!v.plays && !(s.id && shelfHere)) v.plays = playsHere(s)
   if (!v.plays) loadPlays(v)
   const plays = v.plays ?? []
   const one = v.pick === undefined ? null : plays[v.pick]
@@ -705,6 +821,7 @@ function playsView(v) {
         : null,
       // The shelf did not answer: what is shown is only what this device has, and it may not be all.
       v.problem && plays.length ? line('この端末にある記録だけを出しています。', 'hint') : null,
+      v.unsent ? line('送っていない記録 ' + v.unsent + ' つは、この端末でだけ見えます。', 'hint') : null,
       !v.plays ? line('読みこんでいます…', 'hint') : null,
       v.plays && !plays.length && !v.problem
         ? line(
@@ -743,13 +860,21 @@ function playsView(v) {
 async function loadPlays(v) {
   if (v.loading) return
   v.loading = true
-  const local = v.source.kept?.plays ?? []
   const answer = await shelfPlays(v.source)
   if (onScreen() !== v) return
+  // What was not sent is seen here only, and so is one that the shelf never said yes to, when it is not in a
+  // list with room for more. One that it took, and is not there, was sent to a place that this work has no
+  // more; a full list has gone on without it.
+  const local = playsHere(v.source),
+    others = answer.problem ? [] : local.filter((play) => !answer.plays.some(samePlay(play))),
+    room = answer.plays?.length < SHELF_PLAYS,
+    unsent = others.filter((play) => !play.sent || (play.sent === 'asked' && room && !sending.has(playText(play)))),
+    earlier = room ? others.filter((play) => play.sent && !unsent.includes(play)) : []
   showWorks('plays', {
     ...v,
     loading: false,
-    plays: answer.problem ? local : answer.plays,
+    plays: answer.problem ? local : [...unsent, ...answer.plays, ...earlier],
+    unsent: unsent.length,
     problem: answer.problem ? shelfWords(answer) : null,
   })
 }
@@ -758,8 +883,12 @@ async function loadPlays(v) {
 // What a play record holds, and who will see it: every field of it is named here (parsePlay).
 const PLAY_WORDS =
   '送るのは、歩いた道、行こうとして行けなかった場所、見つけた時間、かかった時間、クリアしたかどうか、指であそんだかどうかです。なまえは送りません。送った記録は、この作品を開いた人みんなが見られます。'
+const PLAY_KEPT = {
+  here: 'この記録は、この端末に残しました。',
+  page: 'この記録は、このページを閉じると消えます。',
+}
 function askQuit() {
-  if (playing && !playing.result) showWorks('quit', { end: otherEnd() })
+  if (playing && !playing.result) showWorks('quit')
 }
 function quitView(v) {
   return {
@@ -780,6 +909,11 @@ function resultView(v) {
   const { source, work, result } = playing,
     { play } = result
   const canSend = play && source.id && shelfHere
+  // Someone who said by mistake that they stop walks on from where they stood.
+  const goOn = () => {
+    takeBackEnd()
+    closeWorks()
+  }
   const again = () => {
     leavePlay()
     startPlay(source)
@@ -788,15 +922,20 @@ function resultView(v) {
     leavePlay()
     showWorks('detail', { source })
   }
-  const ask = (confirm) => showWorks('result', { confirm, end: otherEnd() })
+  const ask = (confirm) => showWorks('result', { confirm })
   // It stays where it is once it has done its work: the next button does not come under the finger.
   const send = action(result.sent ? '送りました' : '歩いた記録を棚に送る', () => ask('send'), 'main')
   send.disabled = Boolean(result.sending || result.sent)
   const full = result.kept === 'full' ? { text: KEEP_WORDS.play } : undefined,
     sent = result.sent ? { text: '送りました。この作品の「みんなの歩き方」に出ます。', kind: 'good' } : full
+  // Once the record is on the shelf it is not here any more. Its line leaves its room, for the same reason.
+  const keptLine = result.kept === 'kept' ? line(PLAY_KEPT[store ? 'here' : 'page'], 'hint') : null
+  if (result.sent && !source.kept) keptLine?.style.setProperty('visibility', 'hidden')
+  // A play that goes on after its record was sent is told each time that it may be there already.
+  const problem = v.problem ?? (playing.doubt && !result.sent && !result.sending ? SHELF_WORDS.resend : null)
   return {
     title: playing.left.length ? 'ここまで！' : 'クリア！',
-    say: v.problem ? { text: v.problem } : sent,
+    say: problem ? { text: problem } : sent,
     body: [
       play
         ? line(
@@ -812,11 +951,20 @@ function resultView(v) {
               work.goals.length,
           )
         : line('今回は、歩いた記録を作れませんでした。'),
-      result.kept === 'kept' && store ? line('この記録は、この端末の作品といっしょに残しました。', 'hint') : null,
+      keptLine,
+      playing.left.length && play?.ms < LIMITS.ms && !result.sending && !result.sent ? action('つづける', goOn) : null,
       // The question takes the place of the button, and what it is about is read below it all the time.
       canSend && v.confirm !== 'send' ? send : null,
       canSend && v.confirm === 'send'
-        ? question({ yes: '送る', run: sendPlay, kind: 'main', no: '送らない', stay: () => ask(null), end: v.end })
+        ? question({
+            yes: '送る',
+            run: sendPlay,
+            kind: 'main',
+            final: true,
+            no: '送らない',
+            stay: () => ask(null),
+            end: v.end,
+          })
         : null,
       canSend ? line(PLAY_WORDS, 'hint') : null,
       action('もう一度あそぶ', again, canSend && !result.sent ? '' : 'main'),
@@ -825,27 +973,47 @@ function resultView(v) {
     ],
   }
 }
+const sending = new Set() // records that are on their way to the shelf, as text
 async function sendPlay() {
   const { source, result } = playing
-  const show = (problem) => {
-    if (onScreen()?.name === 'result' && playing?.result === result) showWorks('result', { problem })
-  }
+  const here = () => playing?.result === result && onScreen()?.name === 'result'
+  const foot = $('worksSay')
+  const show = (problem, answer) => here() && showWorks('result', { problem, answer })
   result.sending = true
+  sending.add(playText(result.play))
+  noteSent(source, result.play, 'asked')
   show(null)
   const answer = await shelfCall('POST', '/' + encodeURIComponent(source.id) + '/plays', {
     body: { play: result.play },
-    late: () => show(SHELF_LATE),
+    late: () => show((foot.textContent === answered ? answered : '') + SHELF_LATE),
   })
   // What was sent is sent, whatever is on screen by now.
   result.sending = false
+  sending.delete(playText(result.play))
   result.sent = !answer.problem
+  if (result.sent) recordSent(source, result.play)
   if (result.sent && source.played !== null) {
     source.played++
     source.cleared += Number(result.play.cleared)
   }
   // Without the shelf's own no, the record may be there.
   const problem = ['offline', 'other'].includes(answer.problem) ? 'resend' : answer.problem
-  show(problem ? shelfWords({ ...answer, problem }) : null)
+  if (problem && problem !== 'resend') noteSent(source, result.play, false)
+  if (problem === 'resend' && playing?.result === result) playing.doubt = true
+  if (here()) {
+    foot.textContent = foot.textContent.replace(SHELF_LATE, '')
+    show(problem ? shelfWords({ ...answer, problem }) : null, true)
+    return
+  }
+  // The visitor has left the walk. There is no other way to send it: what became of it is said in a word.
+  const v = onScreen()
+  if (v?.name === 'detail' && v.source === source) redraw(v) // how many were sent is said there
+  aside(SENT_WORDS[problem ? (problem === 'resend' ? 'unsure' : 'no') : 'yes'], problem ? 'problem' : 'good')
+}
+const SENT_WORDS = {
+  yes: '歩いた記録を送りました。',
+  no: '歩いた記録を送れませんでした。',
+  unsure: '歩いた記録を送れたか、分かりませんでした。',
 }
 const waitView = (v) => ({
   title: '作品',
@@ -874,13 +1042,15 @@ const VIEWS = {
   quit: quitView,
   result: resultView,
   wait: waitView,
+  patrol: patrolView,
+  patrolWork: patrolWorkView,
 }
 
 function setupStudio(restored) {
   wireTyping()
   wireReading()
   readKept()
-  for (const b of $('modes').children) b.onclick = () => setMode(b.dataset.mode)
+  for (const b of $('modes').querySelectorAll('[data-mode]')) b.onclick = () => setMode(b.dataset.mode)
   syncModes()
   $('worksOpen').onclick = openWorks
   $('worksClose').onclick = closeWorks
@@ -888,38 +1058,55 @@ function setupStudio(restored) {
   $('works').onclose = () => {
     if ($('works').open) return // opened again since
     shown = null
+    forgetSecrets()
     if (playing?.result) leavePlay()
+    request() // a walk that has come to its end meanwhile
   }
+  $('project').onclose = request // what waited behind it is said (tellUntold)
   $('playQuit').onclick = askQuit
   $('stampPut').onclick = putStamp
   $('stampSee').onclick = seeStamp
   $('stampTurn').onclick = turnStamp
   $('stampCancel').onclick = cancelPlacing
   $('workFile').onchange = readWorkFile
-  addEventListener('pagehide', saveWorld)
+  addEventListener('pagehide', () => {
+    outOfSight()
+    saveWorld()
+  })
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) saveWorld()
-    else followWorld()
+    if (!document.hidden) {
+      followWorld()
+      return
+    }
+    outOfSight()
+    saveWorld()
   })
   // Another page of the studio on this device wrote: its works are shown, and its world is followed.
   const followWorks = () => {
-    readKept()
-    // Another page may have made the room that a key of this one is waiting for.
-    if (unsaved.size) writeKept()
+    followKept()
     refreshWorks()
   }
   addEventListener('storage', (e) => {
-    if (e.key === LET_GO) given.delete(e.newValue)
+    if ([LET_GO, LOWERED].includes(e.key)) given.delete(e.newValue)
+    if (e.key === LOWERED) for (const item of gone.keys()) if (item.id === e.newValue) item.id = item.key = null
     if (e.key === WORKS_KEY) mendKeys(e.newValue)
     if (e.key === WORKS_KEY || e.key === null) followWorks()
-    if (e.key === WORLD_KEY || e.key === null) followWorld()
+    if (e.key?.startsWith(WORKS_KEY + LEFT)) refreshWorks()
+    if (e.key === WORLD_KEY && e.newValue === null && !worldIn(e.oldValue)) keepWorld()
+    else if (e.key === WORLD_KEY || e.key === null) followWorld()
   })
   // A page that comes back whole, and anything the visitor starts to do: on the world as it is kept now.
   addEventListener('pageshow', (e) => {
     if (e.persisted) followWorks()
     followWorld()
   })
-  for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, followWorld, true)
+  const follow = (e) => {
+    // With Ctrl or ⌘ held, the key that comes with it is the same press.
+    const goesOn = e.repeat || ((e.ctrlKey || e.metaKey) && !['Control', 'Meta'].includes(e.key))
+    if (e.type === 'pointerdown' || !goesOn) pressFollowed = false
+    followWorld()
+  }
+  for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, follow, true)
   // Each page opens as what it is named for: the wide view, the sandbox, building. The world that
   // was kept comes back in all of them; the view it was left with, only where it is being edited.
   if (restored && editing) {
@@ -927,8 +1114,9 @@ function setupStudio(restored) {
     active = ''
     Object.assign(camera, restored)
     bounds()
-    notifyEdit('前のつづきから始めます')
+    notifyEdit('前のつづきから始めます' + shortWords())
   } else if (editing) tellLeft()
   const linked = new URLSearchParams(location.search).get('w')
   if (linked) openLinked(linked)
+  if (startView === 'patrol') setupPatrol()
 }

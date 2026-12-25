@@ -17,11 +17,29 @@ const LAND = 1.6 / PX, // px: how far beside its aim a finger comes down
 const changed = (page, before) =>
   page.evaluate((old) => {
     const was = new Map(old),
-      out = []
-    for (const i of new Set([...draft.keys(), ...was.keys()])) if (draft.get(i) !== was.get(i)) out.push(i)
+      cur = new Map(draft)
+    if (ROOM_MEASURES) {
+      for (const [i, cl] of roomPlan().byCell) {
+        const list = cl.thingsByCell.get(i)
+        const sig = list ? list.map((e) => e.thing.piece + '@' + e.thing.facing).join(',') : ''
+        cur.set(i, String(draft.get(i) ?? '') + '|' + cl.markByCell.get(i) + '|' + sig)
+      }
+    }
+    const out = []
+    for (const i of new Set([...cur.keys(), ...was.keys()])) if (cur.get(i) !== was.get(i)) out.push(i)
     return out
   }, before)
-const cellsNow = (page) => page.evaluate(() => [...draft])
+const cellsNow = (page) =>
+  page.evaluate(() => {
+    if (!ROOM_MEASURES) return [...draft]
+    const cur = new Map(draft)
+    for (const [i, cl] of roomPlan().byCell) {
+      const list = cl.thingsByCell.get(i)
+      const sig = list ? list.map((e) => e.thing.piece + '@' + e.thing.facing).join(',') : ''
+      cur.set(i, String(draft.get(i) ?? '') + '|' + cl.markByCell.get(i) + '|' + sig)
+    }
+    return [...cur]
+  })
 const middle = (page, i) =>
   page.evaluate((at) => {
     const [x, z] = pos(at)
@@ -317,7 +335,7 @@ for (const [width, height] of PHONES)
       const v = visitor(page, true)
       await v.open(fileEntry('Build'))
       const edge = () => page.evaluate(() => getComputedStyle($('bars'), '::before').borderTopWidth)
-      const OF = { かべ: '建物', ベッド: '建物', けしゴム: '建物', 道: '地面', 家: '地面', 高くする: '高さ' }
+      const OF = { かべ: '建物', ベッド: '建物', 道: '地面', 家: '地面', 高くする: '高さ' }
       for (const [tool, mode] of Object.entries(OF)) {
         await v.press(mode)
         await v.press(tool)
@@ -332,6 +350,14 @@ for (const [width, height] of PHONES)
         await v.frame()
         await expect(held).toHaveAttribute('aria-pressed', 'false')
         expect(await edge(), tool + ': and not when the finger looks round').toBe('0px')
+        // The eraser has a button of its own, beside the tool it was taken up instead of.
+        await v.press('けしゴム')
+        await v.frame()
+        await expect(held).toHaveText(tool)
+        await expect(held).toHaveAttribute('aria-pressed', 'false')
+        await expect(page.locator('#eraser')).toHaveAttribute('aria-pressed', 'true')
+        expect(parseFloat(await edge()), 'the eraser: the edge of the screen').toBeGreaterThan(2)
+        await expect(page.locator('#instruction'), 'the eraser: how to look round').toContainText('2本指か「見かた」')
       }
     })
 

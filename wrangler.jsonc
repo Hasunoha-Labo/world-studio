@@ -30,6 +30,8 @@
   // Off on purpose. Workers Logs is on by default for new Workers, and its invocation logs can keep
   // the visitor's address (cf-connecting-ip) and user agent. The shelf stores neither.
   "observability": { "enabled": false },
+  // On a paid plan a request may otherwise use 30 s of CPU time. The heaviest honest request takes about 1 ms.
+  "limits": { "cpu_ms": 50 },
   "send_metrics": false,
   "workers_dev": false,
   "preview_urls": false,

@@ -45,7 +45,8 @@ function locked(i) {
   return fixed.has(i) && fixed.get(i) !== 'Stones'
 }
 function replaced(x, z) {
-  return !original && draft.has(cell(x, z))
+  const i = cell(x, z)
+  return !original && (draft.has(i) || (ROOM_MEASURES && hasBuildingCell(i)))
 }
 function flatness(i, field = planHeights) {
   const [x, z] = pos(i),
@@ -74,6 +75,7 @@ function syncDraft() {
     bottom = 0
   for (const i of dirty) {
     const [x, z] = pos(i)
+    farBlocks.delete(blockKey(x, z))
     left = min(left, x)
     top = min(top, z)
     right = max(right, x)
@@ -87,7 +89,7 @@ function syncDraft() {
     colors.set(baseColor.subarray(start, start + 4 * w), (z - top) * 4 * w)
   }
   for (const i of dirty) soil[i] = baseCells[i]
-  if (!original)
+  if (!original) {
     for (const [i, v] of draft) {
       const [x, z] = pos(i)
       if (x < left || x > right || z < top || z > bottom) continue
@@ -106,6 +108,8 @@ function syncDraft() {
         ((z - top) * w + x - left) * 4,
       )
     }
+    if (ROOM_MEASURES) savingSyncDraftColors(left, top, right, bottom, w, colors)
+  }
   for (const unit of [1, 2]) {
     gl.activeTexture(gl.TEXTURE0 + unit)
     gl.bindTexture(gl.TEXTURE_2D, textures[unit])
@@ -129,43 +133,57 @@ function syncDraft() {
 }
 function drawDraft(x0, z0, x1, z1, span) {
   if (original) return
+  if (ROOM_MEASURES) roomDrawBuildings(x0, z0, x1, z1, span)
   for (const [i, v] of draft) {
     const o = floor(v / 8),
       [x, z] = pos(i)
     if (!o || x < x0 - 1 || x > x1 || z < z0 - 1 || z > z1) continue
     if (o >= FLOOR) {
-      drawPart(o, x, z, span)
+      if (!ROOM_MEASURES) drawPart(o, x, z, span)
       continue
     }
-    const variant = (x * 7 + z * 13) % 4
-    if (o === TREE) {
-      if (span < 600)
-        groups
-          .get(span < 42 ? 'pine' + variant : 'conifer')
-          .list.push(x + 0.5, span < 42 ? elevation(x + 0.5, z + 0.5) / zoomY : -1, z + 0.5, variant * 1.57)
-    } else {
-      const key =
-        o === HOUSE ? 'House' + variant : o === TOWER ? 'Landmark0' : o === FENCE ? 'Fence1' : 'Stones' + variant
-      const j = x + z * (W + 1),
-        y = min(heights[j], heights[j + 1], heights[j + W + 1], heights[j + W + 2])
-      groups.get(key + '_0_0_0_0').list.push(x, span < 95 ? y : -1, z, 0)
-    }
+    if (o === TREE && span >= 600) continue
+    const [key, ...spot] = ownModel(o, i, span)
+    groups.get(key).list.push(...spot)
   }
   drawStampPreview(span)
 }
+// How an object that was put on cell i is drawn: [shape, x, height, z, turn], the height in steps, or -1 for
+// the ground there. The eraser finds it by the same.
+function ownModel(o, i, span) {
+  const [x, z] = pos(i),
+    variant = (x * 7 + z * 13) % 4
+  if (o === TREE) {
+    const [u, w] = [x + 0.5, z + 0.5]
+    return [span < 42 ? 'pine' + variant : 'conifer', u, span < 42 ? elevation(u, w) / zoomY : -1, w, variant * 1.57]
+  }
+  const key = o === HOUSE ? 'House' + variant : o === TOWER ? 'Landmark0' : o === FENCE ? 'Fence1' : 'Stones' + variant
+  return [key + '_0_0_0_0', x, span < 95 ? min(...corners(i).map((j) => heights[j])) : -1, z, 0]
+}
 function setCell(i, value) {
+  if (ROOM_MEASURES && savingSetCell(i, value)) return
   if (value === undefined || value === baseAt(i)) draft.delete(i)
   else draft.set(i, value)
   dirty.add(i)
 }
-function commit(changes, levels = new Map(), views = null) {
+function commit(changes, levels = new Map(), views = null, buildingsBefore = null) {
   const elevations = heightDiff(levels)
   const diff = []
   for (const [i, old] of changes) if (old !== draft.get(i)) diff.push([i, old, draft.get(i)])
+  const buildingsPatch = ROOM_MEASURES
+    ? savingDiffBuildings(buildingsBefore ?? savingCommittedBuildings, worldBuildings)
+    : null
   const moved = views && Object.keys(views.before).some((k) => views.before[k] !== views.after[k])
-  if (!moved && !elevations.length && !diff.length) return
-  const faded = fade(diff)
-  past.push({ diff, elevations, views, ...(faded.length && { faded }) })
+  if (!moved && !elevations.length && !diff.length && !buildingsPatch) return
+  if (ROOM_MEASURES) savingSyncCommittedBuildings()
+  const faded = fade(diff, buildingsPatch)
+  past.push({
+    diff,
+    elevations,
+    views,
+    ...(buildingsPatch && { buildings: buildingsPatch }),
+    ...(faded.length && { faded }),
+  })
   if (past.length > 100) past.shift()
   future.length = 0
   worldChanged()
@@ -174,15 +192,22 @@ function commit(changes, levels = new Map(), views = null) {
 function applyStep(action, undo) {
   for (const [i, old, v] of action.diff) setCell(i, undo ? old : v)
   for (const [j, old, v] of action.elevations) writeHeight(j, undo ? old : v)
+  if (ROOM_MEASURES && action.buildings) savingApplyBuildingsStep(action.buildings, undo)
   if (action.views) restoreView(undo ? action.views.before : action.views.after)
   if (action.faded) fadeStep(action.faded, undo)
   if (action.stamp) stampStep(action, undo)
 }
+let pressFollowed = false // whether another page's world has come since the press under way began (followWorld)
 function historyStep(undo) {
   if (stroke || aim || playing) return
+  compare(false)
+  // The step that was to be undone is not there any more where another page's world has just come.
+  if (pressFollowed) {
+    pressFollowed = false
+    return
+  }
   const action = (undo ? past : future).pop()
   if (!action) return
-  compare(false)
   placed = null
   applyStep(action, undo)
   ;(undo ? future : past).push(action)
@@ -190,6 +215,8 @@ function historyStep(undo) {
   steppedWith = inHand()
   showStep(action, undo)
 }
+const FIRST_MAP = 'はじめの地図です。つくった物はそのままです。「いまの地図」でもどります'
+const FULL_MAP = '変えられるのは 4,096 マスまでです。先に、作った物を「けしゴム」で消してね'
 function compare(on) {
   if (walker) buildingView('plan')
   if (original !== on) {
@@ -199,14 +226,17 @@ function compare(on) {
   original = on
   hover = null
   for (const i of draft.keys()) dirty.add(i)
+  if (ROOM_MEASURES) savingMarkAllBuildingCellsDirty()
   $('compare').setAttribute('aria-pressed', on)
   $('compare').innerHTML = on ? 'いまの<wbr>地図' : 'はじめの<wbr>地図'
   document.querySelector('main').classList.toggle('moving', canNavigate())
   request()
+  followWorld() // one that had to wait until now
 }
 // Geometric reachability only: four-neighbour distances with the surface tile
 // rules from goccha-sim. No agent schedules, steering or live state are simulated.
 function walkable(i) {
+  if (ROOM_MEASURES) return roomWalkable(i)
   const v = draft.get(i) ?? baseAt(i),
     o = floor(v / 8),
     g = v % 8
@@ -242,7 +272,7 @@ function pathfind([a, b]) {
     }
     const [x, z] = pos(i)
     for (const next of [x < x1 ? i + 1 : -1, z > z0 ? i - W : -1, x > x0 ? i - 1 : -1, z < z1 ? i + W : -1]) {
-      if (next < 0 || !walkable(next)) continue
+      if (next < 0 || !walkable(next) || (ROOM_MEASURES && !roomCanCross(i, next))) continue
       const g = (draft.get(next) ?? baseAt(next)) % 8
       const alt = cost.get(i) + weight + (g === 1 || g === 5 ? 0 : 1)
       if (parent.has(next) && cost.get(next) <= alt) continue
@@ -260,13 +290,18 @@ function centerOf(i) {
 
 function canNavigate() {
   return (
-    !editing || original || (building ? viewMode === 'outside' || (viewMode === 'plan' && part === 0) : tool === 'move')
+    !editing ||
+    original ||
+    (!erasing && (building ? viewMode === 'outside' || (viewMode === 'plan' && part === 0) : tool === 'move'))
   )
 }
+// What was begun, or is moved, goes on as wide as it was; the setting is for what comes next.
 function brushRadius() {
-  return building ? 0 : tool in objects && tool !== 'tree' && tool !== 'stones' ? 0 : (+$('size').value - 1) / 2
+  const one = building || (tool in objects && tool !== 'tree' && tool !== 'stones')
+  return one ? 0 : ((stroke?.size ?? +$('size').value) - 1) / 2
 }
 function hit({ offsetX, offsetY }) {
+  if (erasing && camera.span <= NEAR) return pickSeen({ offsetX, offsetY })
   const [x, z] = ground(offsetX, offsetY)
   if (building && camera.span <= NEAR && (walker || part !== STAMP)) {
     const owner = pickPart(offsetX, offsetY, x, z)
@@ -280,23 +315,13 @@ function eachTile(i, fn) {
   for (let j = max(0, z - r); j <= min(H - 1, z + r); j++)
     for (let k = max(0, x - r); k <= min(W - 1, x + r); k++) fn(cell(k, j))
 }
-// The eraser takes one thing at a time: first what stands on the ground, then the ground that was
-// laid there. What comes back in the end is the map as it was at first.
-function erased(i) {
-  const v = draft.get(i)
-  if (v === undefined) return
-  const [g, o] = [v % 8, floor(v / 8)]
-  return o && o !== floor(baseAt(i) / 8) && g !== baseCells[i] ? g : undefined
-}
-const erasingNow = () => (building ? part === REMOVE : tool === 'restore')
 function valueFor(i) {
-  if (tool === 'restore') return erased(i)
   if (tool in groundTools) return groundTools[tool]
   return addItem((draft.get(i) ?? baseAt(i)) % 8, objects[tool])
 }
 function paint(i) {
   if (partAt(i)) {
-    stroke.message = '建物は、「建物」をえらぶと変えられます'
+    stroke.message = '建物は、' + named('tools', '建物') + 'をえらぶと変えられます'
     return
   }
   if (activeTerrain()) {
@@ -307,19 +332,22 @@ function paint(i) {
     stroke.message = 'もとからある建物と入口は、変えられません'
     return
   }
-  // One stroke takes one thing from a cell, however often it passes there.
-  if (tool === 'restore' && (stroke.cells.has(i) || justErased(i))) return
   const v = valueFor(i)
-  if (v !== undefined && !allowed(i, v)) {
+  if (!allowed(i, v)) {
     stroke.message = tool === 'stones' ? 'とび石は、水の上にだけ置けます' : '平らな地面にだけ置けます'
     return
   }
-  if (!draft.has(i) && draft.size >= MAX_CELLS && v !== undefined) {
-    stroke.message = '変えられるのは 4,096 マスまでです。どこかを「けしゴム」で消してね'
+  if (!draft.has(i) && (ROOM_MEASURES ? savingChangedCellCount() : draft.size) >= MAX_CELLS) {
+    stroke.message = FULL_MAP
     return
   }
-  if (!stroke.cells.has(i)) stroke.cells.set(i, draft.get(i))
+  const prev = draft.get(i)
+  if (!stroke.cells.has(i)) stroke.cells.set(i, prev)
   setCell(i, v)
+  if (ROOM_MEASURES && !savingWorldFits()) {
+    setCell(i, prev)
+    stroke.message = WORLD_FULL_MSG
+  }
 }
 // A road, water or a fence one cell wide goes on along the sides of a cell: over its corner it would
 // look cut. So one of the two cells beside the corner belongs to the line too, one that is free.
@@ -345,6 +373,12 @@ function extendStroke(i) {
   if (i === stroke.last) return
   if (stroke.carried) {
     carryTo(i)
+    return
+  }
+  if (erasing) {
+    lay(i)
+    stroke.last = i
+    request()
     return
   }
   if (building) {
@@ -374,13 +408,17 @@ function extendStroke(i) {
 // pointer is released without having moved, and a drag moves the camera. 'draw' starts a stroke.
 function pressKind(e) {
   if (canNavigate() || e.button !== 0 || e.shiftKey || e.altKey) return 'view'
-  if (camera.span > NEAR || (building && (walker || part === STAMP))) return 'tap'
+  if (camera.span > NEAR || (building && !erasing && (walker || part === STAMP))) return 'tap'
   return 'draw'
 }
 function tap(e) {
   stop()
   if (camera.span > NEAR) {
     const [x, z] = ground(e.offsetX, e.offsetY)
+    if (hit(e) === null) {
+      notifyEdit(OUTSIDE)
+      return
+    }
     camera.x = x
     camera.z = z
     camera.span = WORKING
@@ -388,14 +426,16 @@ function tap(e) {
     bounds()
     request()
     sceneChanged()
-    notifyEdit('近づきました。つくりたい所を、もう一度おしてね')
+    notifyEdit('近づきました。' + (erasing ? '消したい' : 'つくりたい') + '所を、もう一度おしてね')
     return
   }
   const i = hit(e)
-  if (i === null) return
-  if (playing) playTap(i, e)
-  else if (building && walker) walkTo(i)
-  else if (building && part === STAMP && placing) moveStamp(i)
+  if (i === null) notifyEdit(OUTSIDE)
+  else if (playing) playTap(i, e)
+  else if (building && walker) {
+    if (ROOM_MEASURES && roomTapHitsBarrier(i)) notifyEdit('そこには入れません')
+    else walkTo(i)
+  } else if (building && part === STAMP && placing) moveStamp(i)
   else if (building && part === STAMP) placeInn(i)
 }
 // What one press or one line does to the map: the cells and corners it changed with what they were,
@@ -408,22 +448,32 @@ const blankStroke = () => ({
   last: null,
   end: null,
   message: '',
+  ...(ROOM_MEASURES ? { buildingsBefore: worldBuildings.slice() } : {}),
 })
-function beginStroke(e) {
+const OUTSIDE = 'ここは、地図の外です'
+function beginStroke(e, i = hit(e)) {
   stop()
-  const i = hit(e)
-  if (i === null) return
+  if (i === null) {
+    notifyEdit(OUTSIDE)
+    return
+  }
+  if (worldMine()) saveWorld() // nothing is written while the stroke goes on
   stroke = {
     ...blankStroke(),
     pointer: e.pointerId,
     start: i,
     reference: centerStep(i),
     amount: +$('amount').value,
+    size: +$('size').value,
     born: performance.now(),
+    pressed: e.timeStamp,
     from: [e.offsetX, e.offsetY],
     reach: 0, // the farthest the pointer has been from where it began, px
   }
-  if (building) stroke.screen = { x: e.offsetX, y: e.offsetY, dragging: false }
+  if (building || erasing) stroke.screen = { x: e.offsetX, y: e.offsetY, dragging: false }
+  // What falls while the finger goes over a hill does not bring what was behind it under the finger.
+  if (erasing) stroke.levelsWere = heights.slice()
+  if (ROOM_MEASURES) stroke.roomPlan = roomPlan()
   hover = i
   extendStroke(i)
 }
@@ -453,44 +503,22 @@ function dragParts(e) {
 }
 function moveStroke(e) {
   stroke.reach = max(stroke.reach, Math.hypot(e.offsetX - stroke.from[0], e.offsetY - stroke.from[1]))
-  if (building) dragParts(e)
+  if (stroke.screen) dragParts(e)
   else {
     hover = hit(e)
     extendStroke(hover)
   }
 }
 // The cell under a mouse that is not pressed, where the next press would act.
-function hoverAt(e) {
-  if (canNavigate()) return
-  const i = hit(e)
-  if (hover !== i) {
-    hover = i
-    drawEditor()
-  }
+function hoverAt() {
+  if (!canNavigate()) drawEditor()
 }
-// What the eraser took last, and when: a second tap of the same finger is not yet the wish to take
-// what was below as well.
-let lastErased = { cells: new Map(), at: -Infinity }
-const justErased = (i) => performance.now() - lastErased.at < READ && lastErased.cells.has(i)
-// What an eraser took and what it left, said when the next press would take what is left.
-function erasedWords(cells) {
-  const things = new Set(),
-    left = new Set()
-  for (const [i, old] of cells) {
-    const now = draft.get(i)
-    if (now === undefined || now === old || !thingWord(old ?? 0) || (building && now < 8)) continue
-    things.add(thingWord(old))
-    left.add(now < 8 ? groundWord(now) : thingWord(now))
-  }
-  if (!things.size) return ''
-  const some = (words) => [...words].slice(0, 2).join('と')
-  return some(things) + 'を消しました。' + some(left) + 'はのこっています。もう一度おすと消えます'
-}
-// A press that changed nothing, because what it puts there is there already, or nothing is to be taken.
+// A press that changed nothing, because what it puts there is there already.
 function sameWords({ track }) {
-  if (activeTerrain() || !track.length) return ''
+  if (activeTerrain()) return 'ここは、もうその高さです'
+  if (!track.length) return ''
   const i = track.at(-1)
-  if (erasingNow()) return justErased(i) ? '' : 'ここには、消せる物がありません'
+  if (ROOM_MEASURES && building) return 'ここは、もう' + savingPartWordAt(i) + 'です'
   const v = valueNow(i)
   return 'ここは、もう' + (building || tool in objects ? thingWord(v) : groundWord(v % 8)) + 'です'
 }
@@ -501,15 +529,27 @@ function endStroke(e) {
   if (e.type === 'pointercancel') {
     rollbackHeights(completed.levels)
     for (const [i, v] of completed.cells) setCell(i, v)
+    if (ROOM_MEASURES) savingRollbackBuildings(completed.buildingsBefore)
   } else {
+    if (ROOM_MEASURES && building && !erasing && isWall(part)) roomFillEnclosedRings(completed)
     const before = past.at(-1)
-    commit(completed.cells, completed.levels)
-    if (past.at(-1) === before) completed.message ||= sameWords(completed)
-    if (completed.touch) rememberPlaced(completed, past.at(-1) === before ? null : past.at(-1))
+    commit(completed.cells, completed.levels, null, completed.buildingsBefore)
+    if (erasing) {
+      completed.message = erasedWords(completed)
+      if (ROOM_MEASURES && completed.removedThings > 0) {
+        completed.message += '（関連する家具など ' + completed.removedThings + ' こも片づけました）'
+      }
+    } else if (past.at(-1) === before) completed.message ||= sameWords(completed)
+    else {
+      if (ROOM_MEASURES && completed.removedThings > 0 && !completed.message) {
+        completed.message = 'かべが変わったため、家具など ' + completed.removedThings + ' こを片づけました'
+      }
+      // What changed nothing takes nothing away either: what was made last can still be moved.
+      if (completed.touch) rememberPlaced(completed, past.at(-1))
+    }
+    rememberTap(completed, e.timeStamp)
   }
-  const erasing = erasingNow()
-  if (erasing) lastErased = { cells: completed.cells, at: performance.now() }
-  notifyEdit(completed.message || (erasing ? erasedWords(completed.cells) : ''))
+  notifyEdit(completed.message)
 }
 function editorKey(e) {
   if (!editing) return false
@@ -533,16 +573,26 @@ function editorKey(e) {
   return false
 }
 function drawEditor() {
+  tellUntold()
   if (!editing) return
+  aimed()
+  // The same question the press will ask, at this moment.
+  if (resting && !stroke && !aim && !canNavigate()) hover = meant({ ...resting, timeStamp: performance.now() })
   drawTrace()
   drawDock()
   $('undo').disabled = !past.length
   // What the page says in passing has the whole line; the count is there again afterwards.
-  $('notice').classList.toggle('passing', Boolean(message))
+  $('notice').classList.toggle('passing', Boolean(message || waited()))
   $('redo').disabled = !future.length
+  const changedCount = ROOM_MEASURES ? savingChangedCellCount() : draft.size
   $('count').textContent = raised.size
-    ? '変えた所 ' + (draft.size ? draft.size + ' マス・' : '') + '高さ ' + raised.size + ' か所'
-    : '変えた所 ' + draft.size + ' マス'
+    ? '変えた所 ' + (changedCount ? changedCount + ' マス・' : '') + '高さ ' + raised.size + ' か所'
+    : '変えた所 ' + changedCount + ' マス'
+  if (erasing && !original) {
+    drawEraser()
+    return
+  }
+  if (ROOM_MEASURES) roomClearShift()
   if (building) {
     buildingHUD()
     return
@@ -550,7 +600,7 @@ function drawEditor() {
   const line =
     camera.span > NEAR && tool !== 'move'
       ? 'つくりたい所を' + say.press + 'すると近づきます'
-      : canNudge() && tool !== 'move'
+      : nudgeLine() && tool !== 'move'
         ? NUDGE_LINE
         : activeTerrain()
           ? heightHint()
@@ -558,12 +608,10 @@ function drawEditor() {
             ? say.view
             : tool === 'stones'
               ? '水の上に、とび石を置く・' + say.turn
-              : tool === 'restore'
-                ? 'おした物を消す・何もない所は、はじめの地面にもどる・' + say.turn
-                : tool in objects
-                  ? '平らな地面に置く・' + say.turn
-                  : 'なぞってぬる・木やさくは消える・' + say.turn
-  writeSentence(original ? 'はじめの地図です。つくるときは「いまの地図」をおしてね' : message || line)
+              : tool in objects
+                ? '平らな地面に置く・' + say.turn
+                : 'なぞってぬる・木やさくは消える・' + say.turn
+  writeSentence(original ? FIRST_MAP : message || waited() || line)
   let d = ''
   if (hover !== null && !canNavigate() && camera.span <= NEAR) {
     eachTile(hover, (i) => {
@@ -573,7 +621,7 @@ function drawEditor() {
     $('brush').style.stroke = (
       activeTerrain()
         ? corners(hover).every((j) => protectedCorner(j))
-        : partAt(hover) || locked(hover) || (tool !== 'restore' && !allowed(hover, valueFor(hover)))
+        : partAt(hover) || locked(hover) || !allowed(hover, valueFor(hover))
     )
       ? '#ff734d'
       : '#ffe984'
@@ -589,40 +637,41 @@ function drawEditor() {
     const change = round((h - base) * 100)
     tag.textContent = Number(h.toFixed(2)) + ' m' + (change ? '　' + (change > 0 ? '+' : '') + change + ' cm' : '')
     tag.classList.toggle('steep', flatness(hover) > 1)
-    // Above the cell; where a bar or the edge of the screen is in the way, the nearest place that is
-    // clear of them and of the cell itself.
-    const w = tag.offsetWidth,
-      tall = tag.offsetHeight,
-      gap = 6,
-      inTheWay = [...bars(), [px - 14, py - 14, px + 14, py + 14]]
-    const across = [px, w / 2 + gap, width - w / 2 - gap],
-      down = [py - 22, tall + gap, height - gap]
-    for (const [l, t, r, b] of inTheWay) {
-      across.push(l - w / 2 - gap, r + w / 2 + gap)
-      down.push(t - gap, b + tall + gap)
-    }
-    let spot = null,
-      far = 130
-    for (const u of across)
-      for (const v of down) {
-        const place = [u - w / 2 - gap + 1, v - tall - gap + 1, u + w / 2 + gap - 1, v + gap - 1],
-          off = Math.hypot(u - px, v - (py - 22))
-        if (off >= far || place[0] < 0 || place[1] < 0 || place[2] > width || place[3] > height) continue
-        if (inTheWay.some((bar) => overlap(bar, place))) continue
-        spot = [u, v]
-        far = off
-      }
-    // Nowhere near the cell is free: the number would cover a control.
-    tag.style.visibility = spot ? 'visible' : 'hidden'
-    if (spot) {
-      tag.style.left = spot[0] + 'px'
-      tag.style.top = spot[1] + 'px'
-    }
+    placeTag(tag, px, py - 22, [[px - 14, py - 14, px + 14, py + 14]])
   }
 }
-// One name and one picture for taking away what was made here, in every mode.
-const ERASER =
-  '<path fill="#e5966e" stroke="#773826" stroke-width="2" d="M2 20 17 4l12 11-13 14h-5z"/><path fill="#ffe4ba" d="m4 20 6-6 10 9-5 5h-4z"/>'
+// Puts the tag above (x, y); where a bar, the edge of the screen or a box to be `clear` of is in the way, at the
+// nearest place that is free of them.
+function placeTag(tag, x, y, clear) {
+  const w = tag.offsetWidth,
+    tall = tag.offsetHeight,
+    gap = 6,
+    inTheWay = [...bars(), ...clear]
+  const across = [x, w / 2 + gap, width - w / 2 - gap],
+    down = [y, tall + gap, height - gap]
+  for (const [l, t, r, b] of inTheWay) {
+    across.push(l - w / 2 - gap, r + w / 2 + gap)
+    down.push(t - gap, b + tall + gap)
+  }
+  let spot = null,
+    far = 130
+  for (const u of across)
+    for (const v of down) {
+      const place = [u - w / 2 - gap + 1, v - tall - gap + 1, u + w / 2 + gap - 1, v + gap - 1],
+        off = Math.hypot(u - x, v - y)
+      if (off >= far || place[0] < 0 || place[1] < 0 || place[2] > width || place[3] > height) continue
+      if (inTheWay.some((bar) => overlap(bar, place))) continue
+      spot = [u, v]
+      far = off
+    }
+  // Nowhere near is free: the tag would cover a control.
+  tag.style.visibility = spot ? 'visible' : 'hidden'
+  if (spot) {
+    tag.style.left = spot[0] + 'px'
+    tag.style.top = spot[1] + 'px'
+  }
+  return spot !== null
+}
 const palette = [
   [
     'raise',
@@ -640,7 +689,6 @@ const palette = [
     '<path fill="#8db86b" d="M1 17H31V24H1Z"/><path stroke="currentColor" stroke-width="2.6" d="M1 13H31M7 9H24"/>',
   ],
   ['ramp', '坂道', '<path fill="#ac8751" d="M2 25L29 6V25Z"/><path stroke="#84b964" stroke-width="4" d="M2 23L29 5"/>'],
-  ['unearth', 'けしゴム', ERASER],
   [
     'move',
     '見まわす',
@@ -675,15 +723,14 @@ const palette = [
     '<path fill="#93633a" d="M9 10h14v18l-7 3-7-3z"/><path fill="#e8d5a6" d="M11 11h4v17l-4-2zM17 11h4v15l-4 2z"/><path fill="#20565a" d="M16 1L5 10l11 4 11-4z"/><path stroke="#765533" stroke-width="2" d="M10 16l6 2 6-2m-12 5 6 2 6-2"/>',
   ],
   ['fence', 'さく', '<path stroke="#895532" stroke-width="4" d="M6 10v18M25 4v17M2 16l28-9M2 23l28-9"/>'],
-  ['restore', 'けしゴム', ERASER],
 ]
 function selectTool(id) {
   if (stroke) return
   tool = id
-  compare(false)
+  erasing = false
   notifyEdit('')
-  for (const btn of $('palette').querySelectorAll('[data-tool]'))
-    btn.setAttribute('aria-pressed', btn.dataset.tool === tool)
+  compare(false)
+  showHeld()
   $('amount').disabled = !['raise', 'lower'].includes(tool)
   $('size').disabled = tool === 'move' || ['house', 'tower', 'fence'].includes(tool)
 }
@@ -701,6 +748,7 @@ function setEditing(on, direct = false) {
   stop()
   touring(false)
   editing = on
+  erasing = false
   compare(false)
   document.querySelector('main').classList.toggle('editing', on)
   document.querySelector('header strong').textContent = on ? 'つくる' : '地図'
@@ -722,6 +770,7 @@ function setEditing(on, direct = false) {
 }
 
 function design() {
+  if (ROOM_MEASURES) return savingDesign()
   return JSON.stringify({
     version: [...draft.values()].some((v) => v >= 8 * FLOOR) ? 3 : 2,
     heights: Array.from(raised, ([j, h]) => cornerPos(j).concat(h)),
@@ -737,9 +786,11 @@ function restoreView(view) {
   Object.assign(camera, view)
   bounds()
 }
-function replaceDraft(next, levels = new Map(), view = null) {
+function replaceDraft(next, levels = new Map(), view = null, nextBuildings = []) {
+  compare(false)
   const was = { ...camera }
   const previous = new Map(raised)
+  const buildingsBefore = ROOM_MEASURES ? worldBuildings.slice() : null
   for (const j of raised.keys()) writeHeight(j)
   for (const [j, v] of levels) {
     if (!previous.has(j)) previous.set(j, undefined)
@@ -751,15 +802,16 @@ function replaceDraft(next, levels = new Map(), view = null) {
     if (!old.has(i)) old.set(i, undefined)
     setCell(i, v)
   }
-  compare(false)
+  if (ROOM_MEASURES) savingReplaceBuildings(nextBuildings)
   if (view) restoreView(view)
-  commit(old, previous, view ? { before: was, after: { ...camera } } : null)
+  commit(old, previous, view ? { before: was, after: { ...camera } } : null, buildingsBefore)
   $('project').close()
   request()
 }
 let readGeneration = 0
 // The cells, heights and view of a saved design, or why it cannot be used on this map.
 function readDesign(text) {
+  if (ROOM_MEASURES) return savingReadDesign(text)
   try {
     if (text.length > 500000) throw Error()
     const d = JSON.parse(text),
@@ -817,40 +869,57 @@ function loadDesign() {
     $('error').textContent = read.error
     return
   }
-  replaceDraft(read.next, read.levels, read.view)
+  replaceDraft(read.next, read.levels, read.view, read.buildings ?? [])
   notifyEdit('読みこみました。ちがったら「1つもどす」で前にもどせるよ')
 }
-// The question before everything is taken away, in the place of the button that asks for it.
-function askReset(asked) {
-  const run = () => {
-    replaceDraft(new Map())
-    notifyEdit('ぜんぶ消して、はじめの地図にしました。ちがったら「1つもどす」で前にもどせるよ')
-  }
-  const text = 'つくった建物も、地面も、高さも、ぜんぶ消して、はじめの地図にします。消す？'
-  askInPlace($('reset'), $('resetSure'), asked && { text, run, stay: () => askReset(false) })
+// The questions of the dialog of the world's file, each in the place of the button that asks for it.
+// `leftDrop` is about what lies on this device and cannot be opened here.
+const PROJECT_ASKS = {
+  reset: {
+    text: () => 'つくった建物も、地面も、高さも、ぜんぶ消して、はじめの地図にします。消す？',
+    run: () => {
+      replaceDraft(new Map())
+      notifyEdit('ぜんぶ消して、はじめの地図にしました。ちがったら「1つもどす」で前にもどせるよ')
+    },
+  },
+  leftDrop: {
+    text: () =>
+      '開けないものを、この端末から消します。このページを閉じたあとは、もとにもどせません。' +
+      (leftKeys() ? '棚に出してある作品は、自分ではおろせなくなります。' : '') +
+      '先にファイルに保存しておくと、あとでスタッフに見てもらえます。消す？',
+    run: () => {
+      dropLeft()
+      showLeft()
+      $('error').textContent = '開けないものを、この端末から消しました。'
+      $('leftBack').scrollIntoView({ block: 'center' })
+    },
+  },
 }
-// A question in the place of the button that asks for it, or that button again.
-function askInPlace(button, place, asked) {
-  const box = asked ? [question({ ...asked, yes: '消す', end: otherEnd() })] : []
+// Asks one of them, or none: another one that was open is closed by it, so none moves under a finger.
+function askProject(name = '') {
   $('error').textContent = ''
-  button.hidden = Boolean(asked)
-  place.replaceChildren(...box)
-  if (asked) box[0].scrollIntoView({ block: 'nearest' })
-}
-// What lies on this device and cannot be opened here: the visitor may save it to a file, or let go of it.
-function askLeft(asked) {
-  const run = () => {
-    dropLeft()
-    showLeft()
-    $('error').textContent = '開けないものを、この端末から消しました。'
+  for (const [id, { text, run }] of Object.entries(PROJECT_ASKS)) {
+    const place = $(id === 'reset' ? 'resetSure' : 'leftSure')
+    $(id).hidden = id === name
+    place.replaceChildren(
+      ...(id === name ? [question({ text: text(), yes: '消す', run, stay: () => askProject() })] : []),
+    )
   }
-  const text =
-    '開けないものを、この端末から消します。もとにもどせません。先にファイルに保存しておくと、あとでスタッフに見てもらえます。消す？'
-  askInPlace($('leftDrop'), $('leftSure'), asked && { text, run, stay: () => askLeft(false) })
+  $('project').querySelector('.sure')?.scrollIntoView({ block: 'nearest' })
 }
 function showLeft() {
-  askLeft(false)
-  $('leftover').hidden = !anyLeft()
+  askProject()
+  const left = anyLeft()
+  $('leftover').hidden = !left && !leftGone
+  $('leftWords').hidden = $('leftSave').hidden = $('leftDrop').hidden = !left
+  $('leftBack').hidden = !leftGone
+}
+function returnLeft() {
+  const back = bringBackLeft()
+  showLeft()
+  $('error').textContent = back
+    ? ''
+    : 'この端末がいっぱいで、もどせませんでした。いらない作品を消してから、もう一度ためしてね。'
 }
 function saveFile(text, name) {
   const link = document.createElement('a')
@@ -860,6 +929,7 @@ function saveFile(text, name) {
   setTimeout(() => URL.revokeObjectURL(link.href), 15000)
 }
 function setupEditor() {
+  const restored = store ? readWorld(store.getItem(WORLD_KEY)) : null // before anything that would follow it
   $('palette').innerHTML =
     palette
       .map(
@@ -885,6 +955,7 @@ function setupEditor() {
   $('studio').onclick = () => {
     setEditing(true)
     if (worldSeen === null) tellLeft()
+    else if (worldShort) notifyEdit('前のつづきです' + shortWords())
   }
   $('back').onclick = () => setEditing(false)
   $('size').onchange = request
@@ -899,13 +970,13 @@ function setupEditor() {
         ? 'つづきはこの端末に自動で残ります。別の端末で使うときは、ファイルに保存してください。'
         : 'いまは、つづきをこの端末に残せていません。ページを閉じる前に、ファイルに保存してください。'
     $('project').querySelector('details').open = false
-    askReset(false)
     showLeft()
     openDialog($('project'))
   }
   $('save').onclick = () => saveFile(design(), 'goccha-seed' + data.seed + '-draft.json')
   $('leftSave').onclick = () => saveFile(leftText(), 'goccha-left.json')
-  $('leftDrop').onclick = () => askLeft(true)
+  $('leftDrop').onclick = () => askProject('leftDrop')
+  $('leftBack').onclick = returnLeft
   $('json').oninput = () => {
     ++readGeneration
   }
@@ -918,7 +989,7 @@ function setupEditor() {
     if (!$('project').open || stroke) return
     const ticket = ++readGeneration
     const current = () => ticket === readGeneration && $('project').open && !stroke
-    if (file.size > 500000) {
+    if (ROOM_MEASURES ? !savingWorldFits(file.size) : file.size > 500000) {
       $('error').textContent = 'このファイルは大きすぎて読めません。'
       return
     }
@@ -932,7 +1003,7 @@ function setupEditor() {
     }
   }
   $('reset').onclick = () => {
-    if (totalChanges()) askReset(true)
+    if (totalChanges()) askProject('reset')
     else $('error').textContent = 'まだ何も作っていないので、はじめの地図のままです。'
   }
   $('compare').onclick = () => {
@@ -941,11 +1012,12 @@ function setupEditor() {
   $('undo').onclick = () => historyStep(true)
   $('redo').onclick = () => historyStep(false)
   canvas.onpointerleave = () => {
+    resting = null
     hover = null
     drawEditor()
   }
-  const restored = store ? readWorld(store.getItem(WORLD_KEY)) : null
   if (startEditing || sculpt) setEditing(true, true)
   setupBuilding(restored)
   setupStudio(restored)
+  worldSteps = worldEnds() // the sample a new visitor finds is put there by the page
 }

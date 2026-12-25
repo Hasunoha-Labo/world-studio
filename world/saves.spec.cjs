@@ -96,7 +96,7 @@ for (const [size, screen] of SCREENS)
           if (what === 'place') {
             await page.evaluate(
               ([work, share]) => {
-                startPlacing({ id: null, work: parseWork(work).work })
+                startPlacing({ id: null, work: (ROOM_MEASURES ? savingReadWork(work) : parseWork(work)).work })
                 camera.x += share * camera.span
                 bounds()
                 if (share > 0.4 && innPlan(stamp.at)) placeInn(stamp.at)
@@ -178,8 +178,9 @@ test.describe('what cannot be read here', () => {
     'another map': (text) => altered(text, (d) => (d.seed += 1)),
     'another version of the map': (text) => altered(text, (d) => (d.revision = '0123456789abcdef')),
     'a newer page': (text) => altered(text, (d) => (d.version = 9)),
-    'too long': (text) => altered(text, (d) => (d.more = 'x'.repeat(500_001))),
-    'one cell that cannot be': (text) => altered(text, (d) => (d.cells[1][3] = 99)),
+    'too long': (text) => altered(text, (d) => (d.more = 'x'.repeat(d.version === 4 ? 1_150_001 : 500_001))),
+    'one cell that cannot be': (text) =>
+      altered(text, (d) => (d.version === 4 ? d.cells.push([735, 735, 0, 99]) : (d.cells[1][3] = 99))),
   }
   for (const name of ['Sandbox', 'Build', '3D'])
     test(`a world that cannot be opened stays until the visitor lets go of it: ${name}`, async ({ page }) => {
@@ -233,7 +234,8 @@ test.describe('what cannot be read here', () => {
         await v.press('それを消す')
         await v.press('消す')
         await expect(page.locator('#error'), said).toContainText('消しました')
-        await expect(page.locator('#leftover'), said).toBeHidden()
+        // It is not there any more; the one thing left to press there brings it back.
+        await expect(page.locator('#leftover button:visible'), said).toHaveText(['消したものをもどす'])
         expect(await everything(page), said + ': let go of').not.toContain(text)
         expect((await v.world()).cells, said + ': and nothing else').toEqual(now.cells)
         await page.reload()
@@ -241,6 +243,7 @@ test.describe('what cannot be read here', () => {
         expect((await v.world()).cells, said + ': and nothing else, after a reload').toEqual(now.cells)
         // Nothing is left, and nothing is said of it.
         await expect(page.locator('#instruction'), said).not.toContainText('消えてはいません。')
+        await expect(page.locator('#leftover'), said).toBeHidden()
       }
     })
 
@@ -294,10 +297,7 @@ test.describe('what cannot be read here', () => {
       }
     }, newer + ' ')
     await build(page)
-    await page.evaluate(() => {
-      worldDirty = true
-      saveWorld()
-    })
+    await page.evaluate(() => saveWorld())
     expect(await stored(page)).toBe(newer + ' ')
     await expect(page.locator('#instruction')).toContainText('つづきを残せませんでした')
   })
@@ -317,7 +317,10 @@ test.describe('what cannot be read here', () => {
       await loaded(page)
       const good = await madeWorld(page)
       await page.evaluate((work) => {
-        Object.assign(keepWork(parseWork(work).work).item, { id: 'abcdefgh', key: 'its key' })
+        Object.assign(keepWork((ROOM_MEASURES ? savingReadWork(work) : parseWork(work)).work).item, {
+          id: 'abcdefgh',
+          key: 'its key',
+        })
         writeKept()
       }, plain())
       const now = await v.world(),
@@ -433,15 +436,27 @@ test.describe('what cannot be read here', () => {
         },
         altered(good, (_d, world) => (world.past[at] = n % 2 ? { diff: 7 } : null)),
       )
-      const cells = (await v.world()).cells
+      const cells = await page.evaluate(() =>
+        ROOM_MEASURES ? [...roomPlan().byCell.keys()].toSorted((a, b) => a - b) : [...draft],
+      )
       await page.reload()
       await loaded(page)
-      expect((await v.world()).cells, said).toEqual(cells)
+      expect(
+        await page.evaluate(() =>
+          ROOM_MEASURES ? [...roomPlan().byCell.keys()].toSorted((a, b) => a - b) : [...draft],
+        ),
+        said,
+      ).toEqual(cells)
       expect(await page.evaluate(() => past.length), said).toBe(6 - at)
       await page.evaluate(() => {
         while (past.length) historyStep(true)
       })
-      expect((await v.world()).cells, said + ': each step that is left can be taken').toEqual(cells.slice(0, at + 1))
+      expect(
+        await page.evaluate(() =>
+          ROOM_MEASURES ? [...roomPlan().byCell.keys()].toSorted((a, b) => a - b) : [...draft],
+        ),
+        said + ': each step that is left can be taken',
+      ).toEqual(cells.slice(0, at + 1))
     }
   })
 })

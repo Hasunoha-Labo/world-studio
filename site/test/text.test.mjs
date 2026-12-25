@@ -2,7 +2,7 @@
 // what people write is not. Expected answers come from what the characters are, over all of Unicode.
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { cleanText } from '../../world/shared/work.mjs'
+import { cleanText, LIMITS } from '../../world/shared/work.mjs'
 import { anyText, random } from './samples.mjs'
 
 const SEED = Number(process.env.SEED ?? Math.floor(Math.random() * 1e9))
@@ -71,6 +71,36 @@ describe('text the shelf shows', () => {
     const samples = ['灯台の宿', 'か\u3099っこう', '葛\u{e0100}城', 'ﾊﾟﾝ屋', '〆', 'ー', '❤️', '1️⃣', '🇯🇵', '👍🏽', '🏠🌊']
     samples.push('Jose\u0301', 'Nguyễn Thị', 'हिन्दी', 'ภาษาไทย', 'עִבְרִית', 'العربية', '한국어', 'x̱ʷməθkʷəy̓əm')
     for (const text of samples) assert.equal(cleanText(text, 20, 1), text.normalize('NFC'), show(text))
+  })
+
+  // A request brings up to 32 KB of it. `limits.cpu_ms` in wrangler.jsonc ends a request at 50 ms.
+  test('no text a request can carry takes long to read', () => {
+    const r = random(SEED)
+    const marks = blank.filter((c) => /^\p{M}$/u.test(c))
+    // Marks that stand above and below by turns have to be sorted all the way: the slowest there is.
+    const texts = ['a' + '\u0301\u0323'.repeat(8000), 'a' + '\u0301'.repeat(8000) + '\u0323'.repeat(8000)]
+    for (let i = 0; i < 40; i++) {
+      const few = mix(r, marks, 6)
+      let text = r.pick(visible)
+      while (Buffer.byteLength(text) < 32000) text += r.pick(few).repeat(1 + r.below(r.pick([1, 100, 8000])))
+      texts.push(text)
+    }
+    for (const text of texts) {
+      const before = process.cpuUsage()
+      cleanText(text, MAX, 1)
+      const { user } = process.cpuUsage(before)
+      assert.ok(user < 20000, `${user / 1000} ms for ${text.length} units, ${show(text.slice(0, 20))}`)
+    }
+  })
+
+  test('a line of the full length is accepted with its characters written in their parts', () => {
+    const parts = (c) => c.normalize('NFD').length
+    const melting = visible.filter((c) => c.normalize('NFC') === c && c.normalize('NFD') !== c)
+    assert.ok(melting.length > 10000)
+    for (const c of melting.toSorted((a, b) => parts(b) - parts(a)).slice(0, 3000)) {
+      const line = c.repeat(LIMITS.note)
+      assert.equal(cleanText(line.normalize('NFD'), LIMITS.note, 1), line.normalize('NFC'), show(c))
+    }
   })
 
   test('an empty note is fine; a note of fillers is refused like a title', () => {

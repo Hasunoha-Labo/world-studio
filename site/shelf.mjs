@@ -56,8 +56,9 @@ export function findOwner(db, id) {
   return db.prepare('SELECT key_hash AS keyHash, hidden FROM works WHERE id = ?1').bind(id).first()
 }
 
+// Asked again, it writes nothing: rows written are billed.
 export function hideWork(db, id) {
-  return db.prepare('UPDATE works SET hidden = 1 WHERE id = ?1').bind(id).run()
+  return db.prepare('UPDATE works SET hidden = 1 WHERE id = ?1 AND hidden = 0').bind(id).run()
 }
 
 // False when the day's limit is reached.
@@ -84,7 +85,7 @@ export async function addPlay(db, id, play) {
 
 // The JSON text of the play list, or null for an unknown work. The stored bodies are our own
 // JSON.stringify output and are joined as text: 50 records at their largest are 640 KB, and parsing
-// and rebuilding them would take a good part of the 10 ms of CPU time a request has on the Free plan.
+// and rebuilding them would only cost CPU time, which is billed.
 export async function listPlays(db, id) {
   const [work, plays] = await db.batch([
     db.prepare('SELECT 1 FROM works WHERE id = ?1 AND hidden = 0').bind(id),

@@ -7,7 +7,8 @@
     "build:web": "python3 world/build.py --web",
     "dev": "wrangler dev --local",
     "test": "npm run build && npm run build:web && node --test \"site/test/*.test.mjs\" && playwright test --grep @smoke",
-    "test:editor": "npm run build && npm run build:web && playwright test"
+    "build:room": "python3 world/build.py --room",
+    "test:editor": "npm run build && npm run build:room && npm run build:web && playwright test"
   },
   "devDependencies": {
     "@ast-grep/cli": "^0.51.4",

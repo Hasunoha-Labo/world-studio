@@ -41,14 +41,14 @@ async function shelfFor(context) {
       entry.up = false
       return { status: 204 }
     },
-    // One work, or two to a page, without the notes, as the real one lists them.
+    // One work, or two to a page, whole, as the real one lists them.
     GET(id, body, key, before) {
       if (id) {
         const { work, up } = shelf.works.find((w) => w.id === id) ?? {}
         return up ? json(200, { work: { ...work, id, plays: 0, clears: 0 } }) : json(404, { error: 'missing' })
       }
       const from = shelf.works.filter((w) => w.up && (!before || Number(w.id.slice(4)) < before))
-      const works = from.slice(0, 2).map((w) => Object.assign({}, w.work, { note: undefined, id: w.id, plays: 0 }))
+      const works = from.slice(0, 2).map((w) => Object.assign({}, w.work, { id: w.id, plays: 0 }))
       return json(200, { works, next: from.length > 2 ? Number(works[1].id.slice(4)) : null })
     },
   }
@@ -309,6 +309,8 @@ test('D2: a page that shows a work follows what another page does with it on the
   await expect(b.works.getByRole('alert')).toHaveText(/ほかの画面から棚に出しているところです/)
   await shelf.answer(shelf.waiting[0])
   await expect(b.works.getByRole('status')).toHaveText('この作品は、もう棚に出してあります。')
+  await expect(b.page.getByLabel('合言葉'), 'and also afterwards').toHaveValue('あいことば')
+  await b.choose('もどる')
   await expect(b.works.getByRole('button', { name: '棚からおろす' })).toBeVisible()
   // One is asked whether to delete a work that is on the shelf, the other one takes it down: the
   // question is no longer true, and goes.
@@ -329,6 +331,8 @@ test('D2: a page that shows a work follows what another page does with it on the
   await a.choose('この端末から消す')
   await a.choose('消す')
   await expect(b.works.getByRole('alert')).toHaveText('この作品は、ほかの画面でこの端末から消されました。')
+  await expect(b.works.getByRole('button', { name: 'あそぶ' }), 'the screen is the same one').toBeVisible()
+  await expect(b.works.getByRole('button', { name: /棚に出す|おろす|消す/ })).toHaveCount(0)
 })
 
 test('D2: a slow answer is waited for, and its key is kept', async ({ page, context }) => {
@@ -408,7 +412,7 @@ for (const when of ['before it was posted', 'after that'])
     await v.choose('この端末から消す')
     await v.choose('消す')
     await v.page.evaluate(() => openWorks())
-    await v.hit(v.works.locator('.card'))
+    await v.hit(v.works.locator('.card:not(.gone)'))
     await post(v)
     await waits(shelf)
     expect(shelf.waiting[0].method, 'it looks, and does not post').toBe('GET')
@@ -535,7 +539,25 @@ for (const [how, locks] of [
     const stands = async () => (await kept(b.page)).map((item) => [item.id, item.key, item.back])
     await expect.poll(stands).toEqual([['work1', 'key1', true]])
     await b.page.evaluate(() => openWorks())
+    // Once: what is back already is not offered as something to bring back.
+    await expect(b.works.locator('.card')).toHaveCount(1)
     await expect(b.works.locator('.card')).toContainText('もどってきました')
+    // A copy of it that is deleted later is another one: that one is offered, with what was walked in it.
+    expect(await b.readFile(plain())).toBe('detail')
+    await b.choose('あそぶ')
+    await b.hit(b.page.locator('#playQuit'))
+    await b.choose('やめる')
+    await b.choose('おわる')
+    const before = await kept(b.page)
+    expect(before.map((item) => [item.id, item.plays.length])).toEqual([
+      [null, 1],
+      ['work1', 0],
+    ])
+    await b.choose('この端末から消す')
+    await b.choose('消す')
+    await expect(b.works.locator('.card')).toHaveCount(2)
+    await b.hit(b.works.locator('.card.gone'))
+    await expect.poll(() => kept(b.page)).toEqual(before)
   })
 
 test('D2: a page that wrote at the same moment does not cost a key, and one that took a work away is followed', async ({
@@ -588,7 +610,7 @@ test('D2: what a question said is looked at once more when it is answered', asyn
   await b.page.evaluate(() => openWorks())
   await b.hit(b.works.locator('.card'))
   await b.choose('この端末から消す')
-  await expect(b.works.locator('.sure')).toContainText('消すと、もとにもどせません。')
+  await expect(b.works.locator('.sure')).toContainText('このページを閉じるまではもどせます。')
   await post(a)
   await waits(shelf)
   await shelf.answer(shelf.waiting[0])

@@ -1,0 +1,1286 @@
+{
+  "commit": "ff264023bbcddf980dcce0443c209728bb8ff9d5",
+  "cases": [
+    {
+      "answer": {
+        "ok": true
+      },
+      "building": {
+        "at": [10, 20],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "chapel"
+      },
+      "name": "valid-use-chapel"
+    },
+    {
+      "answer": {
+        "ok": true
+      },
+      "building": {
+        "at": [10, 20],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "guildhall"
+      },
+      "name": "valid-use-guildhall"
+    },
+    {
+      "answer": {
+        "ok": true
+      },
+      "building": {
+        "at": [10, 20],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "valid-use-house"
+    },
+    {
+      "answer": {
+        "ok": true
+      },
+      "building": {
+        "at": [10, 20],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "inn"
+      },
+      "name": "valid-use-inn"
+    },
+    {
+      "answer": {
+        "ok": true
+      },
+      "building": {
+        "at": [10, 20],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "shop"
+      },
+      "name": "valid-use-shop"
+    },
+    {
+      "answer": {
+        "ok": true
+      },
+      "building": {
+        "at": [10, 20],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "smithy"
+      },
+      "name": "valid-use-smithy"
+    },
+    {
+      "answer": {
+        "ok": true
+      },
+      "building": {
+        "at": [10, 20],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "storehouse"
+      },
+      "name": "valid-use-storehouse"
+    },
+    {
+      "answer": {
+        "ok": true
+      },
+      "building": {
+        "at": [10, 20],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "tavern"
+      },
+      "name": "valid-use-tavern"
+    },
+    {
+      "answer": {
+        "ok": true
+      },
+      "building": {
+        "at": [40, 40],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [0, 1],
+                "facing": "east",
+                "piece": "wall_lantern"
+              },
+              {
+                "at": [2, 1],
+                "facing": "south",
+                "piece": "bed"
+              },
+              {
+                "at": [3, 1],
+                "facing": "south",
+                "piece": "double_bed"
+              },
+              {
+                "at": [2, 2],
+                "facing": "west",
+                "piece": "candle_ring"
+              },
+              {
+                "at": [4, 3],
+                "facing": "north",
+                "on": [
+                  {
+                    "facing": "south",
+                    "piece": "clutter_candle",
+                    "top": 0
+                  }
+                ],
+                "piece": "tavern_table"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "valid-furnished-and-tops"
+    },
+    {
+      "answer": {
+        "ok": true
+      },
+      "building": {
+        "at": [5, 8],
+        "look": {
+          "apex": null,
+          "band": "beam",
+          "own": [
+            {
+              "chimney": 0,
+              "stack": "cluster"
+            },
+            {
+              "at": [2, 0],
+              "flower_colour": "ash",
+              "side": "north",
+              "storey": 0
+            },
+            {
+              "at": [2, 4],
+              "cloth_colour": "ash",
+              "storey": 0
+            }
+          ],
+          "wall_colour": ["ash", "ash"]
+        },
+        "stairs": [
+          {
+            "at": [2, 2],
+            "facing": "south",
+            "piece": "stairs_wood",
+            "storey": 0
+          },
+          {
+            "at": [1, 2],
+            "facing": "south",
+            "piece": "stairs_wood",
+            "storey": 1
+          }
+        ],
+        "storeys": [
+          {
+            "rows": ["######", "#....#", "#....#", "#....#", "##d###"],
+            "things": []
+          },
+          {
+            "rows": ["####__", "#..#__", "#..#__", "####__", "______"],
+            "things": [
+              {
+                "at": [0, 1],
+                "facing": "east",
+                "piece": "bed"
+              }
+            ]
+          },
+          {
+            "rows": ["###___", "#.#___", "#.#___", "###___", "______"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "valid-three-storeys-stairs-and-look"
+    },
+    {
+      "answer": {
+        "ok": true
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [
+          {
+            "rows": ["###_______________", "#d#_______________", "###_______________"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "piece": "bed"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "valid-trailing-outside"
+    },
+    {
+      "answer": {
+        "at": null,
+        "ok": false,
+        "refused": "unreadable"
+      },
+      "building": ["not", "an", "object"],
+      "name": "refuse-non-object"
+    },
+    {
+      "answer": {
+        "at": null,
+        "ok": false,
+        "refused": "unreadable"
+      },
+      "building": {
+        "at": [0, 0],
+        "extra": 1,
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-extra-building-field"
+    },
+    {
+      "answer": {
+        "at": null,
+        "ok": false,
+        "refused": "unreadable"
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [
+          {
+            "extra": 1,
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-extra-storey-field"
+    },
+    {
+      "answer": {
+        "at": null,
+        "ok": false,
+        "refused": "unreadable"
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "colour": "oak",
+                "facing": "south",
+                "piece": "bed"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-extra-thing-field"
+    },
+    {
+      "answer": {
+        "at": null,
+        "ok": false,
+        "refused": "unreadable"
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "on": [
+                  {
+                    "facing": "south",
+                    "piece": "clutter_candle",
+                    "shift": [0.1, 0.0],
+                    "top": 0
+                  }
+                ],
+                "piece": "tavern_table"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-small-shift-field"
+    },
+    {
+      "answer": {
+        "at": null,
+        "ok": false,
+        "refused": "unreadable"
+      },
+      "building": {
+        "at": [0, 0],
+        "stairs": [
+          {
+            "at": [1, 2],
+            "extra": true,
+            "facing": "south",
+            "piece": "stairs_wood",
+            "storey": 0
+          }
+        ],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          },
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-extra-stair-field"
+    },
+    {
+      "answer": {
+        "at": null,
+        "ok": false,
+        "refused": "unreadable"
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": null
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-null-things"
+    },
+    {
+      "answer": {
+        "at": null,
+        "ok": false,
+        "refused": "unreadable"
+      },
+      "building": {
+        "at": [0, 0],
+        "stairs": null,
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-null-stairs"
+    },
+    {
+      "answer": {
+        "at": null,
+        "ok": false,
+        "refused": "unreadable"
+      },
+      "building": {
+        "at": [0, 0],
+        "look": null,
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-null-look"
+    },
+    {
+      "answer": {
+        "at": null,
+        "ok": false,
+        "refused": "unreadable"
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "up",
+                "piece": "bed"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-bad-facing"
+    },
+    {
+      "answer": {
+        "at": null,
+        "ok": false,
+        "refused": "unreadable"
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": 0,
+                "piece": "bed"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-numeric-facing"
+    },
+    {
+      "answer": {
+        "at": [0, 0],
+        "ok": false,
+        "refused": "building_empty"
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [],
+        "use": "house"
+      },
+      "name": "refuse-no-storeys"
+    },
+    {
+      "answer": {
+        "at": [0, 0],
+        "ok": false,
+        "refused": "building_empty"
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [
+          {
+            "rows": ["___", "___"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-empty-storey"
+    },
+    {
+      "answer": {
+        "at": [0, 0],
+        "ok": false,
+        "refused": "building_size"
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [
+          {
+            "rows": ["###", "#d#"]
+          },
+          {
+            "rows": ["###", "#d#"]
+          },
+          {
+            "rows": ["###", "#d#"]
+          },
+          {
+            "rows": ["###", "#d#"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-four-storeys"
+    },
+    {
+      "answer": {
+        "at": [16, 0],
+        "ok": false,
+        "refused": "building_size"
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [
+          {
+            "rows": ["#################"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-wide-17"
+    },
+    {
+      "answer": {
+        "at": [0, 16],
+        "ok": false,
+        "refused": "building_size"
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [
+          {
+            "rows": [
+              "##",
+              "##",
+              "##",
+              "##",
+              "##",
+              "##",
+              "##",
+              "##",
+              "##",
+              "##",
+              "##",
+              "##",
+              "##",
+              "##",
+              "##",
+              "##",
+              "##"
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-deep-17"
+    },
+    {
+      "answer": {
+        "at": [4, 5],
+        "ok": false,
+        "refused": "plan_mark"
+      },
+      "building": {
+        "at": [3, 4],
+        "storeys": [
+          {
+            "rows": ["###", "#g#", "#d#"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-plan-mark"
+    },
+    {
+      "answer": {
+        "at": [6, 5],
+        "ok": false,
+        "refused": "overhang"
+      },
+      "building": {
+        "at": [2, 5],
+        "storeys": [
+          {
+            "rows": ["####", "#..#", "####"]
+          },
+          {
+            "rows": ["#####", "#...#", "#####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-overhang"
+    },
+    {
+      "answer": {
+        "at": [0, 0],
+        "ok": false,
+        "refused": "unknown_part"
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "workshop"
+      },
+      "name": "refuse-use-workshop"
+    },
+    {
+      "answer": {
+        "at": [0, 0],
+        "ok": false,
+        "refused": "unknown_part"
+      },
+      "building": {
+        "at": [0, 0],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "other"
+      },
+      "name": "refuse-use-other"
+    },
+    {
+      "answer": {
+        "at": [2, 3],
+        "ok": false,
+        "refused": "unknown_part"
+      },
+      "building": {
+        "at": [1, 2],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "piece": "no_such_piece"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-unknown-thing-piece"
+    },
+    {
+      "answer": {
+        "at": [2, 3],
+        "ok": false,
+        "refused": "unknown_part"
+      },
+      "building": {
+        "at": [1, 2],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "on": [
+                  {
+                    "facing": "south",
+                    "piece": "no_such_small",
+                    "top": 0
+                  }
+                ],
+                "piece": "tavern_table"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-unknown-top-piece"
+    },
+    {
+      "answer": {
+        "at": [2, 4],
+        "ok": false,
+        "refused": "unknown_part"
+      },
+      "building": {
+        "at": [1, 2],
+        "stairs": [
+          {
+            "at": [1, 2],
+            "facing": "south",
+            "piece": "no_such_stair",
+            "storey": 0
+          }
+        ],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          },
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-unknown-stair-piece"
+    },
+    {
+      "answer": {
+        "at": [0, 0],
+        "ok": false,
+        "refused": "unknown_part"
+      },
+      "building": {
+        "at": [0, 0],
+        "look": {
+          "unknown_field": "x"
+        },
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-unknown-look-field"
+    },
+    {
+      "answer": {
+        "at": [0, 0],
+        "ok": false,
+        "refused": "unknown_part"
+      },
+      "building": {
+        "at": [0, 0],
+        "look": {
+          "band": null
+        },
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-null-required-look"
+    },
+    {
+      "answer": {
+        "at": [0, 0],
+        "ok": false,
+        "refused": "unknown_part"
+      },
+      "building": {
+        "at": [0, 0],
+        "look": {
+          "wall_colour": "ash"
+        },
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-scalar-storey-look"
+    },
+    {
+      "answer": {
+        "at": [0, 0],
+        "ok": false,
+        "refused": "unknown_part"
+      },
+      "building": {
+        "at": [0, 0],
+        "look": {
+          "wall_colour": []
+        },
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-empty-storey-look"
+    },
+    {
+      "answer": {
+        "at": [0, 0],
+        "ok": false,
+        "refused": "unknown_part"
+      },
+      "building": {
+        "at": [0, 0],
+        "look": {
+          "own": [
+            {
+              "at": [2, 0],
+              "flower_colour": "ash",
+              "side": "north",
+              "storey": 0
+            },
+            {
+              "at": [2, 0],
+              "flower_colour": "ash",
+              "side": "north",
+              "storey": 0
+            }
+          ]
+        },
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-duplicate-own-opening"
+    },
+    {
+      "answer": {
+        "at": [0, 0],
+        "ok": false,
+        "refused": "unknown_part"
+      },
+      "building": {
+        "at": [0, 0],
+        "look": {
+          "own": [
+            {
+              "at": [2, 0],
+              "side": "north",
+              "stack": "cluster",
+              "storey": 0
+            }
+          ]
+        },
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-chimney-field-on-window-own"
+    },
+    {
+      "answer": {
+        "at": [10, 20],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [10, 20],
+        "storeys": [
+          {
+            "rows": ["_##", "###"],
+            "things": [
+              {
+                "at": [0, 0],
+                "facing": "south",
+                "piece": "bed"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-thing-outside-cell"
+    },
+    {
+      "answer": {
+        "at": [11, 21],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [10, 20],
+        "storeys": [
+          {
+            "rows": [".....", ".#.#.", "....."],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "piece": "bed"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-thing-on-post-solid"
+    },
+    {
+      "answer": {
+        "at": [11, 21],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [10, 20],
+        "storeys": [
+          {
+            "rows": ["###", "###", "###"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "piece": "bed"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-thing-on-block-solid"
+    },
+    {
+      "answer": {
+        "at": [13, 21],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [10, 20],
+        "storeys": [
+          {
+            "rows": ["########", "#..##..#", "#..dd..#", "#..##..#", "########"],
+            "things": [
+              {
+                "at": [3, 1],
+                "facing": "south",
+                "piece": "bed"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-thing-on-thick-pocket-solid"
+    },
+    {
+      "answer": {
+        "at": [4, 4],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [3, 3],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "piece": "stairs_wood"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-stair-in-things"
+    },
+    {
+      "answer": {
+        "at": [4, 4],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [3, 3],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "piece": "clutter_candle"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-top-in-things"
+    },
+    {
+      "answer": {
+        "at": [4, 4],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [3, 3],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "piece": "damp_shelf"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-recess-in-things"
+    },
+    {
+      "answer": {
+        "at": [4, 4],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [3, 3],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "piece": "stair_rail_stone_corner"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-edge-in-things"
+    },
+    {
+      "answer": {
+        "at": [4, 4],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [3, 3],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "piece": "upper_floor_stone"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-slab-in-things"
+    },
+    {
+      "answer": {
+        "at": [4, 4],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [3, 3],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "on": [
+                  {
+                    "facing": "south",
+                    "piece": "bed",
+                    "top": 0
+                  }
+                ],
+                "piece": "tavern_table"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-floor-in-on"
+    },
+    {
+      "answer": {
+        "at": [4, 4],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [3, 3],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "on": [
+                  {
+                    "facing": "south",
+                    "piece": "clutter_candle",
+                    "top": 1
+                  }
+                ],
+                "piece": "tavern_table"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-top-index-out-of-range"
+    },
+    {
+      "answer": {
+        "at": [4, 4],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [3, 3],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"],
+            "things": [
+              {
+                "at": [1, 1],
+                "facing": "south",
+                "on": [
+                  {
+                    "facing": "south",
+                    "piece": "clutter_candle",
+                    "top": 0
+                  }
+                ],
+                "piece": "bed"
+              }
+            ]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-top-on-topless-piece"
+    },
+    {
+      "answer": {
+        "at": [4, 5],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [3, 3],
+        "stairs": [
+          {
+            "at": [1, 2],
+            "facing": "south",
+            "piece": "bed",
+            "storey": 0
+          }
+        ],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          },
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-non-stair-in-stairs"
+    },
+    {
+      "answer": {
+        "at": [4, 5],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [3, 3],
+        "stairs": [
+          {
+            "at": [1, 2],
+            "facing": "south",
+            "piece": "stairs_wood",
+            "storey": 0
+          }
+        ],
+        "storeys": [
+          {
+            "rows": ["##w###", "#....#", "w....w", "#....#", "#d####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-stair-without-upper-storey"
+    },
+    {
+      "answer": {
+        "at": [3, 3],
+        "ok": false,
+        "refused": "part_place"
+      },
+      "building": {
+        "at": [3, 3],
+        "stairs": [
+          {
+            "at": [0, 0],
+            "facing": "north",
+            "piece": "stairs_wood",
+            "storey": 0
+          }
+        ],
+        "storeys": [
+          {
+            "rows": ["_###", "####", "####"]
+          },
+          {
+            "rows": ["_###", "####", "####"]
+          }
+        ],
+        "use": "house"
+      },
+      "name": "refuse-stair-outside-lower-storey"
+    }
+  ]
+}

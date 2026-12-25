@@ -35,21 +35,27 @@ function shelfWords({ problem, goals }) {
 // is never given up here. When its answer takes long, `late` is called and the page goes on waiting.
 const PATIENCE = 15000
 const SHELF_PLAYS = 50 // the shelf lists this many records of a work, the newest ones
-async function shelfCall(method, path, { body, key, late } = {}) {
+// What is sent may hold a secret, and an `async` function keeps what it was given until it ends: so this one is
+// none, and what waits for the answer is not given what was asked.
+function shelfCall(method, path, { body, key, late } = {}) {
   if (!shelfHere) return { problem: 'nowhere', goals: [] }
+  const asked = fetch('/api/works' + path, {
+    method,
+    headers: { ...(body && { 'Content-Type': 'application/json' }), ...(key && { Authorization: 'Bearer ' + key }) },
+    body: body && JSON.stringify(body),
+    credentials: 'omit',
+    cache: 'no-store',
+    referrerPolicy: 'no-referrer',
+    signal: late ? null : AbortSignal.timeout(PATIENCE),
+  })
+  return shelfAnswer(asked, late)
+}
+async function shelfAnswer(asked, late) {
   const waiting = late && setTimeout(late, PATIENCE)
   let answer,
     text = ''
   try {
-    answer = await fetch('/api/works' + path, {
-      method,
-      headers: { ...(body && { 'Content-Type': 'application/json' }), ...(key && { Authorization: 'Bearer ' + key }) },
-      body: body && JSON.stringify(body),
-      credentials: 'omit',
-      cache: 'no-store',
-      referrerPolicy: 'no-referrer',
-      signal: late ? null : AbortSignal.timeout(PATIENCE),
-    })
+    answer = await asked
     text = await answer.text()
   } catch {
     // No connection, or no answer in time.
@@ -69,8 +75,9 @@ async function shelfCall(method, path, { body, key, late } = {}) {
   // The day's allowance is used up: said by the API, or by the network in front of it in its own page.
   if (answer.status === 429) return { problem: 'busy', goals: [] }
   const known = shaped && typeof json.error === 'string' && Object.hasOwn(SHELF_WORDS, json.error)
-  const goals =
-    shaped && Array.isArray(json.missing) ? json.missing.filter((g) => typeof g === 'string' && GOALS.includes(g)) : []
+  const knownGoal = (g) =>
+    typeof g === 'string' && (ROOM_MEASURES ? g === 'fire' || catalogPieces.has(g) : GOALS.includes(g))
+  const goals = shaped && Array.isArray(json.missing) ? json.missing.filter(knownGoal) : []
   return { problem: known ? json.error : 'other', goals }
 }
 
@@ -91,25 +98,35 @@ function keptSource(item, row = null) {
 }
 const count = (n) => (Number.isInteger(n) && n >= 0 ? n : 0)
 function shelfSource(row) {
-  const { work } = parseWork(row)
-  if (!work || typeof row.id !== 'string') return null
-  const item = kept.find((k) => k.id === row.id)
-  if (item) return keptSource(item, row)
+  const source = rowSource(row),
+    item = source && kept.find((k) => k.id === row.id)
+  return item ? keptSource(item, row) : source
+}
+// A work as the shelf has it, whatever this device keeps.
+const SHELF_ROW_KEYS = new Set(['id', 'created', 'plays', 'clears', 'parentTitle'])
+function rowSource(row) {
+  if (!row || typeof row !== 'object' || Array.isArray(row) || typeof row.id !== 'string') return null
+  const workInput = ROOM_MEASURES
+    ? Object.fromEntries(Object.entries(row).filter(([k]) => !SHELF_ROW_KEYS.has(k)))
+    : row
+  const { work } = ROOM_MEASURES ? savingReadWork(workInput) : parseWork(row)
+  if (!work) return null
   return {
     work,
     id: row.id,
+    created: count(row.created),
     kept: null,
     played: count(row.plays),
     cleared: count(row.clears),
     parentTitle: cleanText(row.parentTitle, LIMITS.title, 1),
   }
 }
-async function shelfList(before) {
+async function shelfList(before, read = shelfSource) {
   const answer = await shelfCall('GET', before ? '?before=' + encodeURIComponent(before) : '')
   if (answer.problem) return answer
   const { works, next } = answer.json
   if (!Array.isArray(works)) return { problem: 'other', goals: [] }
-  return { works: works.map(shelfSource).filter(Boolean), next: Number.isInteger(next) ? next : null }
+  return { works: works.map(read).filter(Boolean), next: Number.isInteger(next) ? next : null }
 }
 async function shelfWork(id) {
   const answer = await shelfCall('GET', '/' + encodeURIComponent(id))
@@ -133,17 +150,27 @@ async function shelfPlays(source) {
 // One page of a device asks for a work at a time, held by a lock with the work's own name. A page
 // without locks (only an address without https has none) still keeps every key it is given.
 function postWork(item, code, late) {
-  const ask = (lock) => (lock ? postAlone(item, code, late) : { item, problem: 'twice', goals: [] })
+  const typed = { code } // the pass phrase is taken out of it when it is sent (shelfCall)
+  const ask = (lock) => (lock ? postAlone(item, typed, late) : { item, problem: 'twice', goals: [] })
   if (!navigator.locks) return ask(true)
   return navigator.locks.request('goccha.post ' + JSON.stringify(item.work), { ifAvailable: true }, ask)
 }
-async function postAlone(item, code, late) {
+function sendWork(work, typed, late) {
+  const { code } = typed
+  typed.code = null
+  return shelfCall('POST', '', { body: { work, code }, late })
+}
+async function postAlone(item, typed, late) {
   const no = (problem, goals = []) => ({ item, problem, goals })
   const alike = () => kept.filter((k) => sameWork(k.work, item.work))
   const there = () => alike().find((k) => k.id)
   readKept()
   if (!kept.includes(item)) return no('gone')
   if (there()) return { ...no('there'), item: there() }
+  if (ROOM_MEASURES) {
+    const reason = savingPublishRefusal(item.work.building, { goals: item.work.goals })
+    if (reason) return { item, problem: 'refused', reason, goals: [] }
+  }
   // Asked before, and the answer never came: whether the work is there is seen on the shelf itself.
   if (item.asked) {
     const { id, problem } = await findOnShelf(item.work)
@@ -163,7 +190,7 @@ async function postAlone(item, code, late) {
     ask(false)
     return no('room')
   }
-  const answer = await shelfCall('POST', '', { body: { work: item.work, code }, late })
+  const answer = await sendWork(item.work, typed, late)
   const { id, key } = answer.json ?? {}
   if (typeof id === 'string' && typeof key === 'string') {
     const taken = posted(item, id, key)
@@ -182,7 +209,7 @@ async function findOnShelf(work, before = null) {
   if (answer.problem) return answer
   const { works, next } = answer.json
   if (!Array.isArray(works)) return { problem: 'other' }
-  const row = works.find((w) => typeof w?.id === 'string' && sameWork(w, work, false))
+  const row = works.find((w) => typeof w?.id === 'string' && sameWork(w, work))
   if (row) return { id: row.id }
   return Number.isInteger(next) ? findOnShelf(work, next) : { id: null }
 }

@@ -57,7 +57,7 @@ dialog:focus {
   button:hover,
   select:hover,
   a:hover {
-    color: #008570;
+    color: #006b5a;
     background-color: #e3f6ed;
   }
 }
@@ -363,10 +363,10 @@ aside hr {
     padding: 6px 10px;
   }
   #links {
-    font-size: 11px;
+    font-size: 12px;
   }
   #links button {
-    padding: 0 7px;
+    padding: 0 5px;
   }
   #inset {
     width: 78px;
@@ -384,7 +384,7 @@ aside hr {
     padding-right: 22px;
   }
   .pin span {
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 @media (max-height: 480px) {

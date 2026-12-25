@@ -15,6 +15,7 @@ function openDialog(dialog) {
   // Without this the browser goes to the first button, the one that closes it, and rings it as if it
   // had been chosen. From here the Tab key leads to that button all the same.
   dialog.focus()
+  request() // what is said behind it cannot be read now (tellUntold)
 }
 function wireReading() {
   for (const [dialog, list] of [

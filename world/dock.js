@@ -4,6 +4,8 @@
 const phone = matchMedia('(max-width: 680px), (max-height: 560px)')
 const SHEETS = { tools: 'toolsOpen', view: 'viewOpen', menu: 'menuOpen' }
 let sheet = '' // the one that is open
+// The name of a button that is in a list on a phone: with the button that opens the list.
+const named = (kind, name) => (phone.matches ? { tools: '道具の', menu: 'メニューの' }[kind] : '') + '「' + name + '」'
 // The middle of what can be seen of the scene.
 function middle() {
   if (!phone.matches) return [width / 2, height / 2]
@@ -35,7 +37,11 @@ let watching = false,
 function watchBuilding() {
   const lot = editing && !playing && !subject ? nearbyFootprint() : new Set()
   watching = lot.size > 0 && inView(boxOf(lot))
-  if (watching) subject = { box: () => [...boxOf(lot), viewMode === 'plan' ? 2 : 4], span: camera.span }
+  if (watching)
+    subject = {
+      box: () => [...boxOf(lot), viewMode === 'plan' ? (ROOM_MEASURES ? 1.35 : 2) : ROOM_MEASURES ? 2.6 : 4],
+      span: camera.span,
+    }
 }
 const sameView = (a, b) => Object.keys(a).every((key) => a[key] === b[key])
 function openSheet(name) {
@@ -73,19 +79,33 @@ const closeSheet = () => {
 }
 // The tool that was in the hand last, to be taken up again with one press after a look round.
 let lastTool = null // { mode, id }
-const holds = () => editing && (building ? part !== 0 && part !== STAMP : tool !== 'move')
+const holds = () => editing && !erasing && (building ? part !== 0 && part !== STAMP : tool !== 'move')
 const heldButton = () =>
   building ? $('parts').querySelector(`[data-part="${part}"]`) : $('palette').querySelector(`[data-tool="${tool}"]`)
 // Going one step on again is at hand from an undo until another tool is taken up: that long it may be
 // wanted next. Afterwards it is in the menu, for as long as there is a step to go on to.
 let steppedWith = '' // what was in the hand at the last undo or redo
-const inHand = () => modeNow() + ' ' + (building ? part : tool)
+const inHand = () => (erasing ? 'eraser' : modeNow() + ' ' + (building ? part : tool))
 function placeRedo() {
-  if (holds() && inHand() !== steppedWith) steppedWith = ''
-  const home = !phone.matches || (steppedWith && future.length) ? $('steps') : $('worksOpen').parentElement
-  if ($('redo').parentElement === home) return
-  if (home === $('steps')) home.append($('redo'))
-  else $('sum').before($('redo'))
+  if ((holds() || erasing) && inHand() !== steppedWith) steppedWith = ''
+  const near = (steppedWith || sheet === 'tools') && future.length && sheet !== 'menu' && !original
+  place('redo', !phone.matches || near ? 'steps' : 'sum')
+}
+// The way back from the map as it was at first is at hand for as long as that map is looked at.
+const placeCompare = () => place('compare', phone.matches && original && sheet !== 'menu' ? 'steps' : 'files')
+// The eraser is always in view: on a phone beside the tool in the hand, elsewhere beside the lists of tools.
+function placeEraser() {
+  const home = $(phone.matches ? 'hand' : 'modes')
+  if ($('eraser').parentElement === home) return
+  if (phone.matches) $('toolsOpen').before($('eraser'))
+  else home.append($('eraser'))
+}
+// Puts a button at the end of the steps, or before another one in the menu.
+function place(id, at) {
+  const home = at === 'steps' ? $('steps') : $(at).parentElement
+  if ($(id).parentElement === home) return
+  if (at === 'steps') home.append($(id))
+  else $(at).before($(id))
 }
 function takeUp({ mode, id }) {
   setMode(mode)
@@ -99,6 +119,7 @@ function lookRound() {
   if (building) choosePart(0)
   else selectTool('move')
 }
+let freshTimer = 0
 function drawDock() {
   const main = document.querySelector('main'),
     held = holds() && !original
@@ -116,9 +137,21 @@ function drawDock() {
   }
   $('held').hidden = !lastTool
   $('held').setAttribute('aria-pressed', held && !canNavigate())
-  $('look').setAttribute('aria-pressed', editing && !held && (building ? viewMode === 'plan' && !walker : true))
-  main.classList.toggle('armed', held && !canNavigate())
+  $('eraser').setAttribute('aria-pressed', erasing && !original)
+  $('look').setAttribute(
+    'aria-pressed',
+    editing && !held && !erasing && (building ? viewMode === 'plan' && !walker : true),
+  )
+  main.classList.toggle('armed', (held || erasing) && !canNavigate())
   placeRedo()
+  placeCompare()
+  placeEraser()
+  // Arrows that have just come are not in the way of a finger that goes on building there.
+  if (canNudge() && !main.classList.contains('canNudge')) {
+    main.classList.add('fresh')
+    clearTimeout(freshTimer)
+    freshTimer = setTimeout(() => main.classList.remove('fresh'), STILL)
+  }
   main.classList.toggle('canNudge', canNudge())
   if (canNudge()) turnArrows()
   $('sum').textContent = $('count').textContent
@@ -127,6 +160,12 @@ function drawDock() {
 function wireDock() {
   $('look').onclick = lookRound
   $('held').onclick = () => takeUp(lastTool)
+  $('eraser').onclick = () => {
+    closeSheet()
+    takeEraser()
+  }
+  // The empty place of the tool in the hand leads to the tools.
+  $('hand').onclick = (e) => e.target === $('hand') && !lastTool && $('toolsOpen').click()
   for (const [kind, button] of Object.entries(SHEETS))
     $(button).onclick = () => {
       if (kind === 'tools' && building && (viewMode !== 'plan' || walker)) buildingView('plan')
@@ -174,12 +213,12 @@ function turnArrows() {
 // beside the view, or else the town.
 function showMade() {
   const lot = placed && past.at(-1) === placed.step ? new Set(placed.track) : building ? nearbyFootprint() : new Set()
-  const cells = lot.size ? lot : new Set(past.at(-1)?.diff.map(([i]) => i) ?? [])
+  const cells = lot.size ? lot : stepCells(past.at(-1))
   stop()
   subject = null
   const from = { ...camera }
-  Object.assign(camera, { a: -0.32, p: 1.03 })
-  if (cells.size && bringNear(boxOf(cells))) {
+  Object.assign(camera, ROOM_MEASURES && building ? { a: ROOM_YAW, p: ROOM_PITCH } : { a: -0.32, p: 1.03 })
+  if (cells.size && (ROOM_MEASURES && building ? (roomFitBox(...boxOf(cells)), true) : bringNear(boxOf(cells)))) {
     const to = { ...camera }
     Object.assign(camera, from)
     fly([to.x, to.z, to.span, to.a, to.p])

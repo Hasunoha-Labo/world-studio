@@ -3,17 +3,43 @@
 // for as long as nothing else has been made. A finger that moved on draws; one that only rests, or
 // that a second finger joins, makes nothing.
 const REST = 1200, // ms: a finger that lay still for this long is not pressing
-  LEAVE = 12 // px: how far a finger goes before it draws
+  LEAVE = 20, // px: how far a finger goes before it draws: one that only pressed slips by up to 9, seldom more
+  TREMBLE = 9, // px: how far from its first tap the second one lands of a finger that comes down twice,
+  STEADY = 3 // … and of a mouse
 // Of these one drag puts down one, where the finger is lifted; everything else is laid along the way.
 const SINGLE_PARTS = new Set([BED, TABLE, FIRE, DOOR]),
   SINGLE_TOOLS = new Set(['house', 'tower'])
-const carries = () => (building ? SINGLE_PARTS.has(part) : SINGLE_TOOLS.has(tool))
-let aim = null // the finger on the scene that has made nothing yet: { id, at: {offsetX, offsetY}, born }
+const carries = () => !erasing && (building ? SINGLE_PARTS.has(part) : SINGLE_TOOLS.has(tool))
+const aimView = () => ({ ...camera, size: sceneSize() })
+let aim = null // the finger on the scene that has made nothing yet: { id, view, event, born }
 function beginAim(e) {
   const { offsetX, offsetY, pointerId, button } = e
-  aim = { id: pointerId, event: { offsetX, offsetY, pointerId, button }, born: e.timeStamp }
-  hover = hit(e)
+  aim = {
+    id: pointerId,
+    view: aimView(),
+    event: { offsetX, offsetY, pointerId, button, timeStamp: e.timeStamp },
+    born: e.timeStamp,
+  }
+  hover = meant(e)
   drawEditor()
+  setTimeout(request, REST + 20) // from then on lifting it does nothing, and nothing is outlined
+}
+let tapped = null // the last press that was no line: { cell, from: [x, y], at, view }
+function rememberTap({ start, from, reach }, at) {
+  if (reach <= TREMBLE) tapped = { cell: start, from, at, view: { ...camera } }
+}
+// Whoever presses twice meant one cell, though the second press is over the next one, or over what stood
+// behind the thing that the first one took away: it does there what the first did, which changes nothing
+// where the thing stands already, or is gone. A height goes on by one step with every press, the second
+// of two quick ones too: that is how it is made higher. With the eraser it takes nothing (justErased).
+function meant(e) {
+  const again =
+    tapped &&
+    (e.timeStamp - tapped.at < STILL || (erasing && tooSoon(e.timeStamp))) &&
+    Math.hypot(e.offsetX - tapped.from[0], e.offsetY - tapped.from[1]) <=
+      (e.pointerType === 'mouse' ? STEADY : TREMBLE) &&
+    sameView(camera, tapped.view)
+  return again ? tapped.cell : hit(e)
 }
 function dropAim() {
   aim = null
@@ -22,7 +48,19 @@ function dropAim() {
 }
 // Told by the time of the finger, not of the page, which may be busy drawing.
 const rested = (e) => e.timeStamp - aim.born > REST
+const restedNow = () => performance.now() - aim.born > REST
+// Whether the finger still points at what was shown when it came down.
+function aimed() {
+  if (!aim) return false
+  if (!sameView(aimView(), aim.view)) {
+    dropAim()
+    return false
+  }
+  if (restedNow()) hover = null
+  return true
+}
 function moveAim(e) {
+  if (!aimed()) return
   const { event } = aim
   if (Math.hypot(e.offsetX - event.offsetX, e.offsetY - event.offsetY) < LEAVE || rested(e)) return
   aim = null
@@ -33,18 +71,23 @@ function moveAim(e) {
   moveStroke(e)
 }
 function endAim(e) {
+  if (!aimed()) return
   const { event } = aim,
     still = rested(e)
   dropAim()
   if (e.type !== 'pointerup') return
   if (still) {
-    notifyEdit('長くおしていたので、何も置いていません。軽くおすと置けます')
+    notifyEdit(
+      erasing
+        ? '長くおしていたので、何も消していません。軽くおすと消せます'
+        : '長くおしていたので、何も置いていません。軽くおすと置けます',
+    )
     return
   }
-  beginStroke(event)
+  beginStroke(event, meant(event))
   if (!stroke) return
   stroke.touch = true
-  endStroke({ pointerId: stroke.pointer, type: 'pointerup' })
+  endStroke({ pointerId: stroke.pointer, type: 'pointerup', timeStamp: e.timeStamp })
 }
 // The one thing in the hand goes with the finger: it is taken up from where it was, and put down here.
 function carryTo(i) {
@@ -55,9 +98,14 @@ function carryTo(i) {
   stroke.last = i
   request()
 }
-function takeBack({ cells, levels, track }) {
+function takeBack(s) {
+  const { cells, levels, track, buildingsBefore } = s
   rollbackHeights(levels)
   for (const [i, v] of cells) setCell(i, v)
+  if (ROOM_MEASURES) {
+    savingRollbackBuildings(buildingsBefore)
+    s.removedThings = 0
+  }
   cells.clear()
   levels.clear()
   track.length = 0
@@ -65,13 +113,16 @@ function takeBack({ cells, levels, track }) {
 // Does what the tool does on cell i, and writes down that it was done there.
 function lay(i) {
   stroke.track.push(i)
-  if (building) paintPart(i)
+  if (erasing) eraseAt(i)
+  else if (building) paintPart(i)
   else eachTile(i, paint)
 }
 
 // ---- What a finger made last, until something else is made: { track, tool, part, step }.
 let placed = null
 const NUDGE_LINE = 'ずれたら、矢印で直せます'
+// The arrows are there on a phone only, and not beside the list of ways to look.
+const nudgeLine = () => canNudge() && phone.matches && sheet !== 'view'
 const canNudge = () =>
   placed !== null &&
   past.at(-1) === placed.step &&
@@ -80,9 +131,9 @@ const canNudge = () =>
   editing &&
   !walker &&
   modeNow() === placed.mode
-// Not what the eraser took: moving that would bring one thing back and take another.
+// Not a slope, which is laid from one place to another.
 function rememberPlaced(done, step) {
-  const made = step && done.track.length && tool !== 'ramp' && !erasingNow()
+  const made = done.track.length && (building || tool !== 'ramp')
   placed = made ? { ...done, step, mode: modeNow(), tool, part } : null
 }
 // One step on the screen as one on the map: of the four there are, the one that is nearest to it. All
@@ -102,24 +153,32 @@ function besideOnScreen(i, dx, dy) {
 function nudge(dx, dy) {
   if (!canNudge()) return
   const { track, step } = placed,
-    [now, held] = [[tool, part], placed]
+    now = [tool, part]
   const moved = track.map((i) => besideOnScreen(i, dx, dy))
   if (moved.includes(null)) return
   past.pop()
   applyStep(step, true)
   ;[tool, part] = [placed.tool, placed.part]
-  stroke = { ...blankStroke(), start: track[0], reference: centerStep(moved[0]), amount: placed.amount }
+  const { amount, size } = placed
+  stroke = {
+    ...blankStroke(),
+    start: track[0],
+    reference: centerStep(moved[0]),
+    amount,
+    size,
+  }
   for (const i of moved) lay(i)
+  if (ROOM_MEASURES && building && !stroke.message && isWall(part)) roomFillEnclosedRings(stroke)
   const same =
     [...stroke.cells].every(([i, old]) => old === draft.get(i)) &&
-    [...stroke.levels].every(([j, old]) => old === raised.get(j))
+    [...stroke.levels].every(([j, old]) => old === raised.get(j)) &&
+    (!ROOM_MEASURES || !savingDiffBuildings(stroke.buildingsBefore, worldBuildings))
   const refused = Boolean(stroke.message) || same
   if (refused) {
     takeBack(stroke)
     applyStep(step, false)
     past.push(step)
-    placed = held
-  } else commit(stroke.cells, stroke.levels)
+  } else commit(stroke.cells, stroke.levels, null, stroke.buildingsBefore)
   const done = stroke
   stroke = null
   if (!refused) rememberPlaced(done, past.at(-1))

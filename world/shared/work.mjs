@@ -22,6 +22,10 @@ const ID = /^[a-z0-9]{8}$/
 const integer = (v, low, high) => Number.isInteger(v) && v >= low && v <= high
 
 const LONE_SURROGATE = /\p{Cs}/u
+// More text than this is refused unread, in UTF-16 units. Putting text in its composed form takes time that grows
+// with the square of its length for some of it (thousands of combining marks). The longest line there is, 80 code
+// points, has at most 640 units with every character written in its parts: four of them, of two units each.
+const RAW = 1000
 const VISIBLE = /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{M}\p{Noncharacter_Code_Point}]/u
 
 // One line, counted in code points; control and formatting characters become spaces. Refused:
@@ -29,7 +33,7 @@ const VISIBLE = /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{M}\p{Noncha
 // itself (only fillers, joiners or combining marks). A few symbols are drawn blank although Unicode
 // has no property that says so (U+2800, the empty braille cell); those still pass.
 export function cleanText(value, max, min = 0) {
-  if (typeof value !== 'string' || LONE_SURROGATE.test(value)) return null
+  if (typeof value !== 'string' || value.length > RAW || LONE_SURROGATE.test(value)) return null
   const text = value
     .normalize('NFC')
     .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ')

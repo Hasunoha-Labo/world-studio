@@ -55,7 +55,7 @@ test('C2: a work kept, played or deleted on one page is so on the other, whateve
   // The works of the device, newest first, as one list that both pages change: [title, plays].
   const model = []
   const done = []
-  const cards = (v) => v.works.locator('.card strong').allTextContents()
+  const cards = (v) => v.works.locator('.card:not(.gone) strong').allTextContents()
   const stored = () =>
     pages[0].page.evaluate(() =>
       JSON.parse(localStorage.getItem(WORKS_KEY) ?? '[]').map((item) => [item.work.title, item.plays.length]),
@@ -71,7 +71,7 @@ test('C2: a work kept, played or deleted on one page is so on the other, whateve
       expect(await v.readFile(plain({ title: '作品' + n })), said).toBe('detail')
       model.unshift(['作品' + n, 0])
     } else {
-      await v.hit(v.works.locator('.card').nth(at))
+      await v.hit(v.works.locator('.card:not(.gone)').nth(at))
       await expect(v.page.locator('#worksTitle'), said).toHaveText(model[at][0])
       if (kind === 'drop') {
         await v.choose('この端末から消す')
@@ -102,7 +102,7 @@ test('C2: a work kept, played or deleted on one page is so on the other, whateve
   const played = model.findIndex(([, plays]) => plays > 0)
   if (played >= 0) {
     const [v] = pages
-    await v.hit(v.works.locator('.card').nth(played))
+    await v.hit(v.works.locator('.card:not(.gone)').nth(played))
     await v.choose('みんなの歩き方を見る')
     await expect(v.works).toContainText(model[played][1] + ' 回分の記録')
   }
@@ -168,6 +168,22 @@ test('F: a page that is left during a play keeps the world, not the stage of the
   await expect(v.page.locator('#playQuit')).toBeVisible()
   await v.page.evaluate(() => dispatchEvent(new PageTransitionEvent('pagehide')))
   expect(sansView(await keptWorld(v))).toBe(before)
+})
+
+test('F: what was made a moment before a play is kept before the play begins', async ({ context }) => {
+  const { plain } = await samples()
+  const v = await pageOf(context, 'Build')
+  await v.readFile(plain())
+  const made = await v.page.evaluate(() => {
+    setCell(cell(735, 735), addItem(0, FLOOR))
+    commit(new Map([[cell(735, 735), undefined]]), new Map())
+    const text = worldText()
+    const play = [...document.querySelectorAll('dialog[open] button')].find((one) => one.textContent === 'あそぶ')
+    play.click()
+    return text
+  })
+  await expect(v.page.locator('#playQuit')).toBeVisible()
+  expect(sansView(await keptWorld(v))).toBe(sansView(made))
 })
 
 test('C2: a list that changes under the visitor stays where they were reading', async ({ context }) => {
@@ -423,4 +439,48 @@ test('C7: each page opens as what it is named for, whatever another page or an e
     }
     await page.evaluate(() => localStorage.clear())
   }
+})
+
+test('a press on 「1つもどす」 that first takes over the world of another page does not undo a step of it', async ({
+  context,
+}) => {
+  // The word from the other page is late: it is found when something is pressed.
+  await context.addInitScript(() => {
+    addEventListener('storage', (event) => event.stopImmediatePropagation(), true)
+  })
+  const [a, b] = [await pageOf(context, 'Sandbox'), await pageOf(context, 'Sandbox')]
+  const make = (v, n) =>
+    v.page.evaluate((k) => {
+      setCell(cell(735 + k, 735), addItem(0, FLOOR))
+      commit(new Map([[cell(735 + k, 735), undefined]]), new Map())
+      saveWorld()
+      return localStorage.getItem(WORLD_KEY)
+    }, n)
+  const cells = (v) => v.page.evaluate(() => draft.size)
+  await make(b, 0)
+  const PLACES = {
+    'at the map': () => null,
+    'at the first map': () => compare(true),
+    'walking through it': () => (setMode('build'), buildingView('walk')),
+  }
+  const WAYS = [() => b.press('1つもどす'), () => b.page.keyboard.press('Control+z')]
+  let n = 0
+  for (const [place, go] of Object.entries(PLACES))
+    for (const undo of WAYS) {
+      const at = `${place}, way ${n % 2}`
+      await a.page.evaluate(() => followWorld())
+      await b.page.evaluate(go)
+      const text = await make(a, ++n),
+        made = await cells(a)
+      await expect.poll(() => keptWorld(b)).toBe(text)
+      await undo()
+      expect(await cells(b), at + ': it is there, whole').toBe(made)
+      await b.frame()
+      await expect(b.page.locator('#instruction'), at).toContainText(FOLLOWED)
+      await undo()
+      expect(await cells(b), at + ': and the next press undoes').toBe(made - 1)
+      await b.page.evaluate(() => saveWorld())
+      const now = await keptWorld(b)
+      await expect.poll(() => keptWorld(a)).toBe(now)
+    }
 })

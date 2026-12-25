@@ -29,10 +29,14 @@ test('M4: one button alone takes a step back, by its name', async ({ page }) => 
   const names = await page.evaluate(() =>
     [...document.querySelectorAll('button')].map((b) => (b.getAttribute('aria-label') ?? b.textContent).trim()),
   )
-  // もどる in the dialogs leads to the screen before.
-  expect(names.filter((name) => /[もど戻]す/.test(name) && /もど|戻/.test(name))).toEqual(['↶1つもどす'])
+  // もどる in the dialogs leads to the screen before. What was thrown away is no step of the building: the
+  // button that brings it back is in another window, there only after a deletion, and says what it brings.
+  expect(names.filter((name) => /[もど戻]す/.test(name) && /もど|戻/.test(name))).toEqual([
+    '↶1つもどす',
+    '消したものをもどす',
+  ])
   const tools = names.filter((name, k) => name && names.indexOf(name) !== k)
-  expect([...new Set(tools)].toSorted(), 'the same name only for the same thing').toEqual(['けしゴム', '見まわす'])
+  expect([...new Set(tools)].toSorted(), 'the same name only for the same thing').toEqual(['見まわす'])
 })
 
 test('D8: everything a play record holds is named where it is sent', async ({ page }) => {

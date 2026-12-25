@@ -1,0 +1,21 @@
+{
+  "commit": "ff264023bbcddf980dcce0443c209728bb8ff9d5",
+  "files": {
+    "exterior-plans.json": {
+      "bytes": 272882,
+      "sha256": "de6b306870104a77c6f23864f6f0d55e664f354565ab5fdb23502fa4074ea27d"
+    },
+    "exterior.json": {
+      "bytes": 6017560,
+      "sha256": "da9470c7308975d6a199125ae4136f4c508bf77b0ee1e7258c675e38352640fa"
+    },
+    "furniture.json": {
+      "bytes": 1914663,
+      "sha256": "450b9709bff656fc52c9bff6ed642baacda5b79d3938829b22148209592c778c"
+    },
+    "wall-plans.json": {
+      "bytes": 9232,
+      "sha256": "d58822e7d78a93858fbf160f777890b05ec4b34833e8bdeea80411a3b5f77c4d"
+    }
+  }
+}

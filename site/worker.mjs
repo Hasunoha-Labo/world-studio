@@ -58,7 +58,6 @@ async function getWorks(url, env) {
   }
   const before = number('before', Number.MAX_SAFE_INTEGER)
   const { works, next } = await listWorks(env.DB, before, Math.min(number('limit', WORKS_PER_PAGE), WORKS_PER_PAGE))
-  for (const work of works) delete work.note
   return answer(200, { works, next })
 }
 

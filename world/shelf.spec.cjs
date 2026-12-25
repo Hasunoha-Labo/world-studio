@@ -95,10 +95,13 @@ async function nothingIdentifying(page, asked, { key = null } = {}) {
     calls.push(method + ' ' + url.pathname.replace(/[a-z0-9]{8}/, ':id'))
   }
   const device = await page.evaluate(async () => ({
-    kept: Object.keys(localStorage).filter((name) => !/^goccha\.(works\.1|world\.1\.\d+\.[a-z0-9]+)$/.test(name)),
+    kept: Object.keys(localStorage).filter(
+      (name) => !/^goccha\.(works\.1|plays\.1|world\.1\.\d+\.[a-z0-9]+)$/.test(name),
+    ),
     session: sessionStorage.length,
     cookie: document.cookie,
     databases: (await indexedDB.databases()).length,
+    walks: localStorage.getItem(PLAYS_KEY) ?? '',
     fields: Object.keys(JSON.parse(localStorage.getItem(WORKS_KEY) ?? '[]')[0] ?? {}),
     refused: globalThis.refusedByPolicy,
     shows: document.documentElement.outerHTML + [...document.querySelectorAll('input')].map((i) => i.value).join(),
@@ -113,6 +116,8 @@ async function nothingIdentifying(page, asked, { key = null } = {}) {
   expect(['work', 'id', 'key', 'from', 'plays', 'asked', 'back'], 'a kept work holds only these').toEqual(
     expect.arrayContaining(device.fields),
   )
+  if (key) expect(device.walks, "a walk is kept without the author's key").not.toContain(key)
+  expect(device.walks, 'nor the pass phrase').not.toContain(CODE)
   expect(device.refused, "the page asks nothing its site's policy refuses").toEqual([])
   if (key) expect(device.shows.includes(key), "the author's key is never shown").toBe(false)
   return calls
@@ -733,7 +738,7 @@ test.describe('on any screen', () => {
     expect(await v.readFile(plain({ title: 'みなとの宿' }))).toBe('detail')
     // Not on the shelf: deleting it loses the work, and nothing else.
     await v.choose('この端末から消す')
-    await expect(question).toHaveText('消すと、もとにもどせません。消す？')
+    await expect(question).toHaveText('消しても、このページを閉じるまではもどせます。消す？')
     await v.choose('やめておく')
     // Before it goes up: who can take it down, and who will see it.
     await v.choose('みんなの棚に出す')
@@ -771,12 +776,12 @@ test.describe('on any screen', () => {
     await expect(v.works.getByRole('status')).toContainText('棚に出しました')
     await v.choose('棚からおろす')
     await expect(question).toHaveText(
-      '棚からおろすと、棚では見られなくなります。もう自分のワールドに置いた人や、ファイルに保存した人の手もとには残ります。おろす？',
+      '棚からおろすと、棚では見られなくなり、送られた記録も消えます。もう自分のワールドに置いた人や、ファイルに保存した人の手もとには残ります。おろす？',
     )
     await v.choose('やめておく')
     await v.choose('この端末から消す')
     await expect(question).toHaveText(
-      'この作品は、棚に出してあります。この端末から消すと、棚には残ったまま、自分ではおろせなくなります。おろしたいときは、先に「棚からおろす」をおしてね。それでも消す？',
+      'この作品は、棚に出してあります。この端末から消してページを閉じると、棚には残ったまま、自分ではおろせなくなります。おろしたいときは、先に「棚からおろす」をおしてね。それでも消す？',
     )
     await v.choose('やめておく')
     expect(await keptWorks(page), 'still here, with its key').toEqual([['みなとの宿', true, true]])
@@ -784,7 +789,7 @@ test.describe('on any screen', () => {
     await v.choose('この端末から消す')
     await v.choose('消す')
     await expect(v.works.getByRole('alert')).toHaveText(
-      '「みなとの宿」をこの端末から消しました。みんなの棚には残っていて、そこからまた開けます。',
+      '「みなとの宿」をこの端末から消しました。みんなの棚には残っています。',
     )
     expect(await keptWorks(page)).toEqual([])
     expect(await onShelf(), 'the shelf keeps it').toEqual(['みなとの宿'])
@@ -1045,7 +1050,7 @@ for (const [size, screen] of LAYOUT_SIZES.slice(SIZES.length)) {
       await v.fits('delete a work that is on the shelf?')
       await v.choose('やめておく')
       await v.choose('棚からおろす')
-      await expect(v.works.locator('.sure')).toContainText('棚では見られなくなります')
+      await expect(v.works.locator('.sure')).toContainText('棚では見られなくなり、送られた記録も消えます')
       await v.fits('take it off the shelf?')
       await v.choose('やめておく')
       await v.choose('あそぶ')

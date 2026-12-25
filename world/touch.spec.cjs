@@ -1,9 +1,8 @@
 // A phone: one finger does what the tool does, two fingers always move the view.
 const { test, expect } = require('@playwright/test')
-const { pathToFileURL } = require('node:url')
 const { patient, seed, dice, samples, fileEntry, visitor, fingers } = require('./studio-kit.cjs')
 test.use({ channel: 'chrome', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-const entry = pathToFileURL(__dirname + '/Goccha-Sandbox.html').href
+const entry = fileEntry('Sandbox')
 // The full check runs at background priority, where a frame takes several times as long.
 test.describe.configure({ timeout: 120_000 })
 
@@ -21,7 +20,12 @@ function gesture(from, make) {
     [near, far] = [1, -1].map((side) => Math.hypot(...end(to, side).map((v, k) => v - end(from, side)[k]))).toSorted((p, q) => p - q) // prettier-ignore
   return near >= 7 || far >= 25 ? to : gesture(from, make)
 }
-const state = (page) => page.evaluate(() => ({ cells: draft.size, heights: raised.size, undo: past.length }))
+const state = (page) =>
+  page.evaluate(() => ({
+    cells: draft.size + (ROOM_MEASURES ? roomPlan().byCell.size : 0),
+    heights: raised.size,
+    undo: past.length,
+  }))
 
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', (e) => {
@@ -188,15 +192,26 @@ for (const [held, viewport] of [
       const touch = await fingers(page)
       const { walkIn, frame } = visitor(page, true)
       const inn = () =>
-        parseWork({
-          format: 'goccha.building',
-          version: 1,
-          title: '宿',
-          author: 'みなと',
-          use: 'inn',
-          rows: footprint,
-          goals: ['b'],
-        }).work
+        (ROOM_MEASURES
+          ? savingReadWork({
+              format: 'goccha.building',
+              version: 2,
+              title: '宿',
+              author: 'みなと',
+              note: '',
+              goals: ['bed'],
+              building: structuredClone(SAMPLE_INN_BUILDING),
+            })
+          : parseWork({
+              format: 'goccha.building',
+              version: 1,
+              title: '宿',
+              author: 'みなと',
+              use: 'inn',
+              rows: footprint,
+              goals: ['b'],
+            })
+        ).work
       const STATES = [
         ['a work on the stamp', () => page.evaluate(`startPlacing({ id: null, work: (${inn})() })`)],
         [
@@ -271,17 +286,38 @@ for (const [held, viewport] of [
 
 // ---- What a finger must never do, wherever it comes down.
 const inn = () =>
-  parseWork({
-    format: 'goccha.building',
-    version: 1,
-    title: '宿',
-    author: 'みなと',
-    use: 'inn',
-    rows: footprint,
-    goals: ['b'],
-  }).work
+  (ROOM_MEASURES
+    ? savingReadWork({
+        format: 'goccha.building',
+        version: 2,
+        title: '宿',
+        author: 'みなと',
+        note: '',
+        goals: ['bed'],
+        building: structuredClone(SAMPLE_INN_BUILDING),
+      })
+    : parseWork({
+        format: 'goccha.building',
+        version: 1,
+        title: '宿',
+        author: 'みなと',
+        use: 'inn',
+        rows: footprint,
+        goals: ['b'],
+      })
+  ).work
 const drawn = (page) =>
-  page.evaluate(() => JSON.stringify([[...draft], [...raised], past.length, future.length, stamps, [...theirs]]))
+  page.evaluate(() =>
+    JSON.stringify([
+      [...draft],
+      [...raised],
+      past.length,
+      future.length,
+      stamps,
+      [...theirs],
+      ...(ROOM_MEASURES ? [worldBuildings] : []),
+    ]),
+  )
 const zoom = (page) => page.evaluate(() => [visualViewport.scale, visualViewport.width === innerWidth])
 
 for (const [held, viewport] of [
@@ -512,7 +548,11 @@ test('a line in a building is as whole when the finger is fast as when it is slo
     // The same line, from a finger that the page hears of once, a few times, and at every step.
     for (const steps of [40, 1, 2, 5]) {
       await touch.drag(from, to, steps)
-      lines.push(await page.evaluate(() => [...draft.keys()].toSorted((a, b) => a - b)))
+      lines.push(
+        await page.evaluate(() =>
+          [...(ROOM_MEASURES ? roomPlan().byCell.keys() : draft.keys())].toSorted((a, b) => a - b),
+        ),
+      )
       if (!(await v.button('1つもどす').isDisabled())) await v.press('1つもどす')
       await expect(page.locator('#count')).toHaveText('変えた所 0 マス')
     }
@@ -544,7 +584,7 @@ test('a line in a building is as whole when the finger is fast as when it is slo
           const [x, z] = flip < 0.5 ? [x0 + ahead * (k - 3), z0 + side] : [x0 + side, z0 + ahead * (k - 3)]
           if (x >= 0 && z >= 0 && x < W && z < H) extendStroke(cell(x, z))
         }
-        const line = [...draft.keys()]
+        const line = [...(ROOM_MEASURES ? roomPlan().byCell.keys() : draft.keys())]
         endStroke({ pointerId: 1, type: 'pointercancel' })
         return line
       })
@@ -667,7 +707,7 @@ test.describe('after a play', () => {
     for (const name of ['Sandbox', 'Build', '3D']) {
       await v.open(fileEntry(name))
       await page.evaluate((work) => {
-        startPlay(keptSource(keepWork(parseWork(work).work).item))
+        startPlay(keptSource(keepWork((ROOM_MEASURES ? savingReadWork(work) : parseWork(work)).work).item))
         quitPlay()
       }, plain())
       await v.choose('おわる')

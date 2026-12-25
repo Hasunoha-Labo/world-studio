@@ -11,7 +11,10 @@ const say = coarse
   ? {
       press: 'タップ',
       view: '1本指で動かす・2本指で回す、大きくする、かたむける',
-      turn: '見まわすのは2本指か「見かた」',
+      // Only a phone has that button (dock.js).
+      get turn() {
+        return '見まわすのは2本指' + (phone.matches ? 'か「見かた」' : '')
+      },
       walk: '行きたい所をタップ・なぞると見まわす',
     }
   : {
@@ -23,8 +26,15 @@ const say = coarse
 const [W, H] = data.size,
   step = data.step,
   { sin, cos, exp, log, min, max, floor, round, abs, PI } = Math
-const clamp = (v, a, b) => min(b, max(a, v)),
-  bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+const clamp = (v, a, b) => min(b, max(a, v))
+// By index: the map and the shapes are 12 million characters, and a call for each took Chrome half of the time it
+// needs to open the page.
+function bytes(s) {
+  const text = atob(s),
+    out = new Uint8Array(text.length)
+  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i)
+  return out
+}
 // Reads gzip data (RFC 1951 in the wrapping of RFC 1952, without an extra field or a file name).
 // Browsers can do this themselves only since iOS 16.4: the page has one way that works on all.
 function unpack(s) {
@@ -247,6 +257,11 @@ void main(){color=shade>0.?vec4(.063,.135,.145,.35):vec4(albedo,1.);}`
 let land, model, grid, indices, heights, soil, meadow, mapImage
 const groups = new Map(),
   chunks = new Map()
+// What stands in a block of BLOCK × BLOCK m, as it is drawn from far off: [trees, rocks]. Kept from when the
+// block is first in sight until a cell of it changes (syncDraft).
+const BLOCK = 32,
+  farBlocks = new Map()
+const blockKey = (x, z) => (x >> 5) + (z >> 5) * 65536
 const camera = { x: 735, z: 928, span: 620, a: -0.38, p: 0.79 }
 let width,
   height,
@@ -322,7 +337,7 @@ function buildGroup(key, geo) {
   const poses = buffer(gl.ARRAY_BUFFER, 0, gl.DYNAMIC_DRAW)
   attr(3, 4)
   gl.vertexAttribDivisor(3, 1)
-  groups.set(key, { vao, poses, n: geo.length / 9, list: [] })
+  groups.set(key, { vao, poses, geo, n: geo.length / 9, list: [], blocks: [] })
 }
 // Distant tree silhouettes stand at the recorded roots. Switch to the exact
 // Godot triangles where individual branches become readable.
@@ -366,7 +381,7 @@ function prepare(raw, kit, images) {
       v = raw[i + 4],
       rot = raw[i + 5],
       pine = v < 4
-    const key = (x >> 5) + (z >> 5) * 65536
+    const key = blockKey(x, z)
     if (!chunks.has(key)) chunks.set(key, [])
     chunks
       .get(key)
@@ -452,6 +467,7 @@ function prepare(raw, kit, images) {
   gl.enable(gl.DEPTH_TEST)
   gl.depthFunc(gl.LEQUAL)
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+  if (ROOM_MEASURES) roomInit()
 }
 function elevation(x, z, field = heights) {
   const u = clamp(x, 0, W - 1e-6),
@@ -469,7 +485,15 @@ function elevation(x, z, field = heights) {
 }
 function focusY() {
   // Keep the cell under the camera from shifting the whole scene during a stroke.
-  const framing = building ? (viewMode === 'outside' ? 2.35 : viewMode === 'walk' ? 1.95 : 1.04) : 0
+  const framing = building
+    ? ROOM_MEASURES
+      ? roomFocusY()
+      : viewMode === 'outside'
+        ? 2.35
+        : viewMode === 'walk'
+          ? 1.95
+          : 1.04
+    : 0
   return elevation(camera.x, camera.z, editing ? baseHeights : heights) + framing
 }
 function project(x, z, y = elevation(x, z)) {
@@ -550,19 +574,21 @@ function render() {
   gl.bindVertexArray(grid)
   gl.drawElements(gl.TRIANGLES, indices, gl.UNSIGNED_INT, 0)
   apply(model)
-  for (const g of groups.values()) g.list.length = 0
+  for (const g of groups.values()) g.list.length = g.blocks.length = 0
   for (const [tx, tz, h, key] of data.features)
     if (tx >= x0 - 1 && tx < x1 && tz >= z0 - 1 && tz < z1 && !replaced(tx, tz))
       groups.get(key).list.push(tx, span < 95 ? h : -1, tz, 0)
   drawDraft(x0, z0, x1, z1, span)
   if (walker) drawWalker()
-  if (playing) trackPlay()
-  if (span < 600) {
-    for (let j = floor(z0 / 32); j <= floor(z1 / 32); j++)
-      for (let i = floor(x0 / 32); i <= floor(x1 / 32); i++) {
+  // While the visitor is asked whether to stop, the walk does not end by itself: the question stays.
+  if (playing && onScreen()?.name !== 'quit') trackPlay()
+  if (span >= 42 && span < 600) drawForest(x0, z0, x1, z1)
+  if (span < 42) {
+    for (let j = floor(z0 / BLOCK); j <= floor(z1 / BLOCK); j++)
+      for (let i = floor(x0 / BLOCK); i <= floor(x1 / BLOCK); i++) {
         const cells = chunks.get(i + j * 65536)
         if (!cells) continue
-        for (const [tx, tz, key, r, pine] of cells) {
+        for (const [tx, tz, key, r] of cells) {
           if (replaced(floor(tx), floor(tz))) continue
           const [px, py] = project(tx, tz)
           if (
@@ -572,10 +598,7 @@ function render() {
             py > height + (height * 3) / span
           )
             continue
-          const full = span < 42
-          groups
-            .get(full ? key : pine ? 'conifer' : 'ridge')
-            .list.push(tx, full ? elevation(tx, tz) / zoomY : -1, tz, r)
+          groups.get(key).list.push(tx, elevation(tx, tz) / zoomY, tz, r)
         }
       }
   }
@@ -594,17 +617,24 @@ function render() {
       }
   }
   const visible = []
-  for (const g of groups.values())
-    if (g.list.length) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, g.poses)
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(g.list), gl.DYNAMIC_DRAW)
-      visible.push(g)
+  for (const g of groups.values()) {
+    const poses = new Float32Array(g.blocks.reduce((sum, block) => sum + block.length, g.list.length))
+    if (!poses.length) continue
+    poses.set(g.list)
+    let at = g.list.length
+    for (const block of g.blocks) {
+      poses.set(block, at)
+      at += block.length
     }
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.poses)
+    gl.bufferData(gl.ARRAY_BUFFER, poses, gl.DYNAMIC_DRAW)
+    visible.push([g, poses.length / 4])
+  }
   function draw(shade) {
     gl.uniform1f(model('shade'), shade)
-    for (const g of visible) {
+    for (const [g, count] of visible) {
       gl.bindVertexArray(g.vao)
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, g.n, g.list.length / 4)
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, g.n, count)
     }
   }
   if (span < 135) {
@@ -621,6 +651,43 @@ function render() {
   draw(0)
   hud()
   drawEditor()
+}
+
+function standingIn(key) {
+  let poses = farBlocks.get(key)
+  if (!poses) {
+    const lists = [[], []]
+    for (const [tx, tz, , r, pine] of chunks.get(key))
+      if (!replaced(floor(tx), floor(tz))) lists[pine ? 0 : 1].push(tx, -1, tz, r)
+    poses = lists.map((list) => new Float32Array(list))
+    farBlocks.set(key, poses)
+  }
+  return poses
+}
+// Adds the trees and rocks between (x0, z0) and (x1, z1), whole blocks at a time: each that may be in sight. The
+// view has no perspective, so every block is drawn as large as the first, only elsewhere. A block is as high as land
+// can be. The shapes on it, and their shadows, reach less than 2 m past it.
+function drawForest(x0, z0, x1, z1) {
+  const edge = (2 * height) / camera.span,
+    [u, v] = project(0, 0, 0),
+    [eastU, eastV] = project(BLOCK, 0, 0).map((at, k) => at - [u, v][k]),
+    [southU, southV] = project(0, BLOCK, 0).map((at, k) => at - [u, v][k]),
+    rise = v - project(0, 0, HEIGHT_LIMIT * zoomY)[1]
+  const left = u + min(eastU, 0) + min(southU, 0) - edge,
+    right = u + max(eastU, 0) + max(southU, 0) + edge,
+    top = v + min(eastV, 0) + min(southV, 0) - rise - edge,
+    bottom = v + max(eastV, 0) + max(southV, 0) + edge
+  for (let j = floor(z0 / BLOCK); j <= floor(z1 / BLOCK); j++)
+    for (let i = floor(x0 / BLOCK); i <= floor(x1 / BLOCK); i++) {
+      const du = i * eastU + j * southU,
+        dv = i * eastV + j * southV
+      if (right + du < 0 || left + du > width || bottom + dv < 0 || top + dv > height) continue
+      const key = i + j * 65536
+      if (!chunks.has(key)) continue
+      const [pines, rocks] = standingIn(key)
+      groups.get('conifer').blocks.push(pines)
+      groups.get('ridge').blocks.push(rocks)
+    }
 }
 
 function hud() {
@@ -659,12 +726,20 @@ function hud() {
     node.style.left = u + 'px'
     node.style.top = v + 'px'
   }
+  // Whoever edits does not see the small map (bars.css): what it shows is drawn in the first frame after.
+  if (!editing) drawSmallMap()
+  for (const id in shots) $(id).setAttribute('aria-pressed', id === active)
+}
+// The whole map, a mark on every place that was changed, and what the scene shows of it.
+function drawSmallMap() {
+  const { x, z } = camera
   const c = $('radar').getContext('2d'),
     s = 340 / W
   c.drawImage(mapImage, 0, 0, 340, 340)
   if (!original) {
     c.fillStyle = '#fe6135'
     for (const i of draft.keys()) c.fillRect((i % W) * s - 1, floor(i / W) * s - 1, 3, 3)
+    if (ROOM_MEASURES) for (const i of roomPlan().byCell.keys()) c.fillRect((i % W) * s - 1, floor(i / W) * s - 1, 3, 3)
     for (const j of raised.keys()) c.fillRect((j % STRIDE) * s - 1, floor(j / STRIDE) * s - 1, 3, 3)
   }
   c.beginPath()
@@ -690,7 +765,6 @@ function hud() {
   c.fill()
   c.strokeStyle = 'white'
   c.stroke()
-  for (const id in shots) $(id).setAttribute('aria-pressed', id === active)
 }
 const pins = [],
   shots = {
@@ -756,8 +830,6 @@ function fly([x, z, span, a, p], id = '') {
     bounds()
     request()
     if (k < 1) animation = requestAnimationFrame(move)
-    // The view an editor comes back to is the one the flight ended with.
-    else if (editing) worldChanged()
   }
   animation = requestAnimationFrame(move)
 }
@@ -927,7 +999,7 @@ function pairKind([a, b], [c, d]) {
 // One finger (or the left button) does what the current tool does; two fingers always move the view.
 function wirePointers() {
   const down = new Map() // pointer id → last position, for the pointers that move the view
-  let drag = null // the single pointer that moves the view: { id, moved, tap, trail }
+  let drag = null // the single pointer that moves the view: { id, moved, tap, trail, why }
   let pair = null // where two fingers came down, and what they do: 'tilt', or 'hold' the map
   let fingers = null // midpoint, spread and angle of the two fingers at their last move
   const slop = (e) => (e.pointerType === 'mouse' ? 3 : 9)
@@ -962,6 +1034,7 @@ function wirePointers() {
     addEventListener(kind, (e) => e.touches.length || touching.clear(), { capture: true, passive: true })
   const elsewhere = (e) => [...touching].some((id) => id !== e.pointerId && !down.has(id))
   canvas.onpointerdown = (e) => {
+    restsAt(e)
     stop()
     // A touch beside an open list closes it, and does nothing else.
     const closing = phone.matches && closeSheet()
@@ -981,11 +1054,13 @@ function wirePointers() {
         return
       }
       if (kind === 'draw') {
-        beginStroke(e)
+        beginStroke(e, meant(e))
         if (stroke) down.set(e.pointerId, spot(e))
         return
       }
       drag = { id: e.pointerId, moved: false, tap: kind === 'tap', from: spot(e), trail: [placeOf(spot(e), e)] }
+      // Why a press that would have done something else does not.
+      if (!closing && pressKind(e) !== 'view') drag.why = elsewhere(e) ? '指1本でおしてね' : 'もう一度おしてね'
     } else drag = null
     if (aim) dropAim()
     down.set(e.pointerId, spot(e))
@@ -995,6 +1070,7 @@ function wirePointers() {
     }
   }
   canvas.onpointermove = (e) => {
+    restsAt(e)
     if (aim) {
       if (e.pointerId !== aim.id) return
       down.set(e.pointerId, spot(e))
@@ -1050,6 +1126,7 @@ function wirePointers() {
         if (!released || e.type !== 'pointerup') return
         if (!released.moved) {
           if (released.tap) tap(e)
+          else if (released.why && !message) notifyEdit(released.why)
         } else if (e.pointerType === 'touch' && !calm()) glide(released.trail, e.timeStamp)
       }
 }
@@ -1168,25 +1245,31 @@ function wire() {
       fn()
     }
   })
-  window.addEventListener('resize', () => {
-    measure()
-    fitBars()
-    seeControls()
-    if (subject) {
-      camera.span = subject.span
-      showBox(...subject.box())
-    } else if (active === 'all') {
-      cancelAnimationFrame(animation)
-      const [x, z, span, a, p] = shots.all()
-      Object.assign(camera, { x, z, span, a, p })
-    }
-    request()
-  })
+  window.addEventListener('resize', resized)
+  new ResizeObserver(resized).observe(canvas)
   canvas.onwebglcontextlost = (e) => {
     e.preventDefault()
     $('load').hidden = false
     $('load').textContent = '地図を出せなくなりました。ページを開きなおしてください。'
   }
+}
+// The scene has another size: the view, the bars and what is drawn are fitted to it. A browser does not
+// tell of every change with `resize`: Safari does so while a phone is being turned, and not again when the
+// scene has got the size it keeps. So the scene itself is watched.
+function resized() {
+  measure()
+  fitBars()
+  keepQuestion()
+  seeControls()
+  if (subject) {
+    camera.span = subject.span
+    showBox(...subject.box())
+  } else if (active === 'all') {
+    cancelAnimationFrame(animation)
+    const [x, z, span, a, p] = shots.all()
+    Object.assign(camera, { x, z, span, a, p })
+  }
+  request()
 }
 async function init() {
   if (!gl) throw Error('no WebGL 2')

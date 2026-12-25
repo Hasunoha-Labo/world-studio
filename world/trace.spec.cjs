@@ -150,7 +150,7 @@ test('M2: an eraser takes one thing, leaves what was below it, and says so', asy
     if (['かべ', 'まど', '入口'].includes(word))
       expect(rest(after), said + ': nothing else changes').toEqual(rest(before))
     else expect({ ...after, [i]: 0 }, said + ': nothing else changes').toEqual({ ...before, [i]: 0 })
-    await expect(sentence(page), said).toHaveText(`${word}を消しました。ゆかはのこっています。もう一度おすと消えます`)
+    await expect(sentence(page), said).toHaveText(`${word}を消しました。ゆかはのこっています`)
   }
 })
 
@@ -161,7 +161,7 @@ test('M2: a tap that comes twice does not take the floor as well, a second one l
   await page.clock.pauseAt(Date.now() + 60_000)
   const roll = dice(2300)
   await page.clock.runFor(3000)
-  await page.evaluate(() => choosePart(REMOVE))
+  await page.evaluate(() => takeEraser())
   for (const [x, z] of [
     [757, 754],
     [763, 756],
@@ -199,7 +199,7 @@ test('M2: on the ground, what stands there goes before the ground that was laid'
     await v.press('けしゴム')
     await v.pressCell(i)
     expect(await value(), thing).toBe(5)
-    await expect(sentence(page)).toHaveText(`${thing}を消しました。石だたみはのこっています。もう一度おすと消えます`)
+    await expect(sentence(page)).toHaveText(`${thing}を消しました。石だたみはのこっています`)
   }
   await v.pressCell(i)
   expect(await value()).toBe(undefined)
@@ -227,7 +227,7 @@ test('M3: a press that finds the same thing there already says so', async ({ pag
     await v.press('けしゴム')
     await v.lookDownOn(i)
     await v.pressCell(i)
-    await expect(sentence(page)).toHaveText('ここには、消せる物がありません')
+    await expect(sentence(page)).toHaveText(/^はじめからある.+は、消せません$/)
   }
 })
 
