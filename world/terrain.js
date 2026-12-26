@@ -21,13 +21,13 @@ function corners(i) {
     j = corner(x, z)
   return [j, j + 1, j + STRIDE, j + STRIDE + 1]
 }
-function protectedCorner(j, layout = draft) {
+// Whether a tool leaves a corner alone: beside what the land keeps for itself, and beside what somebody put down.
+function protectedCorner(j) {
   const [x, z] = cornerPos(j)
   for (let b = max(z - 1, 0); b <= min(z, H - 1); b++)
     for (let a = max(x - 1, 0); a <= min(x, W - 1); a++) {
       const i = cell(a, b)
-      if (fixed.has(i) || (layout.get(i) ?? 0) >= 8 || (ROOM_MEASURES && layout === draft && hasBuildingCell(i)))
-        return true
+      if (locked(i) || (draft.get(i) ?? 0) >= 8 || (ROOM_MEASURES && hasBuildingCell(i))) return true
     }
   return false
 }
@@ -69,18 +69,55 @@ function syncHeights() {
   gl.generateMipmap(gl.TEXTURE_2D)
   dirtyHeight.clear()
 }
+// The places the game keeps free beside this corner.
+function keptBeside(j) {
+  const [x, z] = cornerPos(j),
+    out = []
+  for (let b = max(z - 1, 0); b <= min(z, H - 1); b++)
+    for (let a = max(x - 1, 0); a <= min(x, W - 1); a++) if (walkProtected.has(cell(a, b))) out.push(cell(a, b))
+  return out
+}
+// Whether one of them would be too steep to step on.
+const steepWalkProtected = (j, field = planHeights) => keptBeside(j).some((i) => tooSteep(flatness(i, field)))
+// Which of these corners go back to their first height, all in one move, and the kept places that hold the others:
+// those would become too steep. One that is so already holds nothing, so that it can be put right.
+function goBack(list) {
+  const was = new Map(list.map((j) => [j, planHeights[j]])),
+    go = new Set(list),
+    near = new Set(list.flatMap(keptBeside).filter((i) => !tooSteep(flatness(i)))),
+    holders = new Set()
+  for (const j of go) planHeights[j] = baseHeights[j]
+  // A place that keeps its corners can make the one beside it steep: until none is.
+  for (let steep; (steep = [...near].find((i) => tooSteep(flatness(i)))) !== undefined; near.delete(steep)) {
+    holders.add(steep)
+    for (const j of corners(steep)) if (go.delete(j)) planHeights[j] = was.get(j)
+  }
+  for (const [j, h] of was) planHeights[j] = h
+  return { go: [...go], holders: [...holders] }
+}
 function cornerEdit(j, v) {
   if (protectedCorner(j)) {
     stroke.message = 'ここは高さを変えられません。建物や入口、置いた物の下です'
     return
   }
-  if (!raised.has(j) && raised.size >= MAX_CORNERS && v !== baseHeights[j]) {
+  const clamped = clamp(v, 0, HEIGHT_LIMIT)
+  const before = planHeights[j]
+  // A world that was opened may be too steep there already: then it is put right one corner after the other.
+  const steep = steepWalkProtected(j)
+  planHeights[j] = clamped
+  const blocksWalk = !steep && steepWalkProtected(j)
+  planHeights[j] = before
+  if (blocksWalk) {
+    stroke.message = 'ここはゲームの中で使う場所なので、歩けない坂にはできません'
+    return
+  }
+  if (!raised.has(j) && raised.size >= MAX_CORNERS && clamped !== baseHeights[j]) {
     stroke.message = '高さを変えられるのは、ここまでです。先に、高さを変えた所を「けしゴム」で消してね'
     return
   }
   const prev = raised.get(j)
   if (!stroke.levels.has(j)) stroke.levels.set(j, prev)
-  writeHeight(j, clamp(v, 0, HEIGHT_LIMIT))
+  writeHeight(j, clamped)
   if (ROOM_MEASURES && !savingWorldFits()) {
     writeHeight(j, prev)
     stroke.message = WORLD_FULL_MSG
@@ -148,7 +185,7 @@ function heightHint() {
   }
   if (hover === null) return hints[tool] + '・オレンジ色の坂は歩けない・' + say.turn
   if (corners(hover).every((j) => protectedCorner(j))) return 'ここは高さを変えられません。建物や入口、置いた物の下です'
-  return flatness(hover, heights) > 1
+  return tooSteep(flatness(hover, heights))
     ? '急で歩けません。となりとの差が 30 cm までなら歩けます'
     : hints[tool] + '・オレンジ色の坂は歩けない'
 }
@@ -176,7 +213,7 @@ function setPalette(on) {
 function pickGround(px, py, field = heights) {
   const { x, z, span, p } = camera
   function at(h) {
-    const [dx, dz] = delta(px - width / 2, py - height / 2 + ((h * step - focusY()) * cos(p) * height) / span)
+    const [dx, dz] = delta(px - viewCenterX(), py - viewCenterY() + ((h * step - focusY()) * cos(p) * height) / span)
     return [x + dx, z + dz]
   }
   const [a, b] = at(HEIGHT_LIMIT),

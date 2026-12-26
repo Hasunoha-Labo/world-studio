@@ -184,11 +184,15 @@ const inPage = () => {
     first(i, share) {
       const now = state(),
         full = picture(),
-        was = replaced
+        was = replaced,
+        built = drawTownHouse,
+        house = townByCell.get(i)
       replaced = (x, z) => cell(x, z) === i || was(x, z)
+      if (house) drawTownHouse = (e, chunks, mask) => (e !== house || !mask) && built(e, chunks, mask)
       farBlocks.clear()
       const less = picture()
       replaced = was
+      drawTownHouse = built
       farBlocks.clear()
       let alone = null
       if (now.cells.length) {
@@ -233,7 +237,8 @@ const inPage = () => {
       return at
     }, // prettier-ignore
     // A point of the ground of cell i with nothing before it: it looks the same without all that stands round it.
-    bare(i, [u, w]) {
+    // `alone`: nor is the ground a finger's breadth from it that of a cell something stands on.
+    bare(i, [u, w], alone) {
       const [x, z] = pos(i),
         at = project(x + 0.2 + 0.6 * u, z + 0.2 + 0.6 * w)
       const [gx, gz] = ground(...at)
@@ -241,15 +246,18 @@ const inPage = () => {
       const now = state(),
         full = picture()
       show({ ...now, cells: now.cells.filter(([k]) => k === i) })
-      const alone = picture()
+      const single = picture()
       show(now)
       render()
       const ratio = canvas.width / canvas.clientWidth
       for (let dx = -10; dx <= 10; dx++)
         for (let dy = -10; dy <= 10; dy++) {
           const k = ((canvas.height - 1 - floor((at[1] + dy) * ratio)) * canvas.width + floor((at[0] + dx) * ratio)) * 4
-          if (other(full, alone, k)) return null
+          if (other(full, single, k)) return null
         }
+      for (const du of [-9, 0, 9])
+        for (const dw of [-9, 0, 9])
+          if (alone && valueNow(cell(...ground(at[0] + du, at[1] + dw).map(floor))) >= 8) return null
       return at
     },
     // The polygon drawn over the scene for what the next press takes, or null when none is shown.
@@ -261,7 +269,7 @@ const inPage = () => {
       lab.lastRing = ring
       return ring
     },
-    // Whether `ring` is drawn round cell i and not round any other cell.
+    // Whether `ring` is drawn round cell i, or round the whole house of the town it belongs to, and not round more.
     encloses(ring, i) {
       if (!ring || ring.length < 3) return false
       const inside = ([px, py]) => {
@@ -276,17 +284,21 @@ const inPage = () => {
         }
         return !plus || !minus
       }
-      const [x, z] = pos(i),
-        corners = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]].map(([u, w]) => project(u, w)), // prettier-ignore
+      const house = townByCell.get(i),
+        ground = (house?.cells ?? [i]).map(pos),
+        [ax, az] = [0, 1].map((k) => min(...ground.map((at) => at[k]))),
+        [bx, bz] = [0, 1].map((k) => max(...ground.map((at) => at[k])) + 1),
+        eaves = house ? 1 : 0.35,
+        corners = [[ax, az], [bx, az], [bx, bz], [ax, bz]].map(([u, w]) => project(u, w)), // prettier-ignore
         [xs, ys] = [corners.map(([u]) => u), corners.map(([, v]) => v)],
         [rxs, rys] = [ring.map(([u]) => u), ring.map(([, v]) => v)],
         unit = height / camera.span,
         foot = (flatness(i) * step + (fixed.get(i) === 'Entrance' ? 0.75 : 0.25)) * unit
       return (
         corners.every(inside) &&
-        min(...rxs) >= min(...xs) - 0.35 * unit &&
-        max(...rxs) <= max(...xs) + 0.35 * unit &&
-        max(...rys) <= max(...ys) + foot
+        min(...rxs) >= min(...xs) - eaves * unit &&
+        max(...rxs) <= max(...xs) + eaves * unit &&
+        max(...rys) <= max(...ys) + foot + (house ? unit : 0)
       )
     },
     openCell(share, stone) {
@@ -304,7 +316,8 @@ const inPage = () => {
               h = baseHeights[corner(L + x, L + z)],
               flat = flatness(i, baseHeights) === 0 && h >= 2 && h <= HEIGHT_LIMIT - 3,
               k = (z + 1) * N + x + 1
-            far[k] = (b >= 8 || fixed.has(i) ? 1 : 0) + far[k - 1] + far[k - N] - far[k - N - 1]
+            // Beside a place the game keeps free a hill does not go cell by cell: land-tests.cjs looks at that.
+            far[k] = (b >= 8 || fixed.has(i) || walkProtected.has(i) ? 1 : 0) + far[k - 1] + far[k - N] - far[k - N - 1]
             bare[k] = (b !== 0 || !flat ? 1 : 0) + bare[k - 1] + bare[k - N] - bare[k - N - 1]
             paved[k] = (![0, 1, 3, 5].includes(b) || !flat ? 1 : 0) + paved[k - 1] + paved[k - N] - paved[k - N - 1]
           }
@@ -520,7 +533,7 @@ for (const screen of SCREENS)
               const around = isFar
                 ? []
                 : [at - 1, at + 1, at - W, at + W].filter((m) => !locked(m) && baseCells[m] !== 4 && suitable(m))
-              for (const m of around) setCell(m, addItem(baseCells[m], BED))
+              for (const m of around) setCell(m, addItem(baseCells[m], ROOM_MEASURES ? WALL : BED))
               takeEraser()
               lab.look(look, at, [0.5, 0.55])
               const now = lab.state(),
@@ -771,7 +784,9 @@ for (const screen of SCREENS)
               [below, then],
             )
             expect(outlined, again + ': the outline was on what went').toBe(true)
-            expect(heardThen, again).toContain(second.replace(/を消す$/, 'を消しました'))
+            // Where a thing beside it holds a part of a height, only the rest goes.
+            const went = second.replace(/を消す$/, '')
+            expect([went + 'を消しました', went + 'を、すこしだけ消しました'].some((words) => heardThen.includes(words)), `${again}: ${heardThen}`).toBe(true) // prettier-ignore
             await page.evaluate(() => historyStep(true))
           } else {
             expect(Boolean(await page.evaluate(() => lab.lastRing)), again + ': outline matches tag').toBe(
@@ -789,7 +804,7 @@ for (const screen of SCREENS)
           if (v.hand) await expect(page.locator('#altitude'), again + ': no finger, no name').toBeHidden()
         }
         // What is left is the map as it was, and that is what is said of it.
-        const [last] = [await page.evaluate(([at, share]) => lab.bare(at, share), [i, [0.5, 0.5]])]
+        const [last] = [await page.evaluate(([at, share]) => lab.bare(at, share, true), [i, [0.5, 0.5]])]
         if (last) {
           const before = await state(page)
           await v.pressing(last)
@@ -834,7 +849,9 @@ for (const screen of SCREENS)
         ['岩', 'rock', true],
         ['道', 1],
         ['水', 3],
-        ['石だたみ', 5],
+        ['岩はだ', 5],
+        ['車道', 6],
+        ['歩道', 7],
         ['草地', 0],
       ]
       for (const [n, [word, kind, far]] of FIRST.entries()) {
@@ -915,7 +932,7 @@ for (const screen of SCREENS)
       const roll = dice(7600 + screen[0])
       for (const [n, tool] of ['road', 'paving', 'house', 'tree', 'road', 'paving'].entries()) {
         const onRock = n > 3,
-          word = { road: '道', paving: '石だたみ', house: '家', tree: '松の木' }[tool]
+          word = { road: '道', paving: '岩はだ', house: '家', tree: '松の木' }[tool]
         const i = await page.evaluate(
           ([share, rock]) => {
             const all = [...baseCells.keys()].filter((j) => {
@@ -1003,8 +1020,8 @@ for (const screen of SCREENS)
         if (under.length === 4) {
           // A height that cannot be taken yet is not said to stay when what lay on it goes.
           await page.evaluate((at) => setCell(at, 5), i)
-          expect(await v.pressing(await aimAt(), 40, i), said).toBe('石だたみを消す')
-          await expect(says(page), said).toHaveText('石だたみを消しました')
+          expect(await v.pressing(await aimAt(), 40, i), said).toBe('岩はだを消す')
+          await expect(says(page), said).toHaveText('岩はだを消しました')
           await v.wait(1500)
         }
         const tag = await v.pressing(await aimAt(), 40, i)
@@ -1022,7 +1039,11 @@ for (const screen of SCREENS)
         } else {
           expect(tag, said).toBe('高くした所を消す')
           // Something of it is left, held by what is beside it: that is not hidden.
-          await expect(says(page), said).toHaveText(under.length ? /^高くした所を消しました/ : '高くした所を消しました')
+          await expect(says(page), said).toHaveText(
+            under.length
+              ? '高くした所を、すこしだけ消しました。となりの物を先に消すと、ここも消せます'
+              : '高くした所を消しました',
+          )
         }
       }
       expect(kept).toBeGreaterThan(0)
@@ -1199,7 +1220,7 @@ for (const screen of SCREENS)
         // The arrows are for what a tool put down: with the eraser in the hand they are not there.
         await page.evaluate((k) => {
           openSheet('')
-          choosePart(BED)
+          choosePart(ROOM_MEASURES ? WALL : BED)
           lab.look([0.4, 1.4, 14], k, [0.5, 0.5])
         }, i + 4)
         await v.wait(2500)
@@ -1532,4 +1553,92 @@ for (const screen of SCREENS)
       expect(camDuring, 'the view moved while the press was down').not.toBe(camBefore)
       expect(await page.evaluate(() => walker.path.at(-1))).toBe(dest2)
     })
+
+    if (process.env.TEST_ROOM_MEASURES === '1' && (screen[0] === 390 || screen[0] === 1280)) {
+      test('game furniture (floor, 2-cell, wall hanging, tabletop) is erased in one layer and restored by undo', async ({
+        page,
+        hasTouch,
+      }) => {
+        const v = await begin(page, hasTouch)
+        await page.evaluate(() => editing || $('studio').onclick())
+        await page.waitForFunction(() => furnKit.state === 'ready')
+        await page.evaluate(() => {
+          lab.fresh()
+          const rx = 740
+          const rz = 740
+          const lvl = baseHeights[corner(rx, rz)]
+          for (let z = rz - 1; z <= rz + 7; z++) {
+            for (let x = rx - 1; x <= rx + 8; x++) {
+              writeHeight(corner(x, z), lvl)
+              setCell(cell(x, z), 0)
+            }
+          }
+          savingReplaceBuildings([
+            {
+              at: [rx, rz],
+              use: 'inn',
+              storeys: [
+                {
+                  rows: ['########', '#......#', '#......#', '#......#', '#......#', '###d####'],
+                  things: [
+                    { piece: 'wood_chair', at: [1, 2], facing: 'south' },
+                    { piece: 'double_bed', at: [4, 2], facing: 'south' },
+                    { piece: 'wall_lantern', at: [3, 0], facing: 'south' },
+                    {
+                      piece: 'tavern_table',
+                      at: [2, 4],
+                      facing: 'south',
+                      on: [{ piece: 'clutter_candle', top: 0, facing: 'south' }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ])
+          past.length = future.length = 0
+          setMode('build')
+          buildingView('plan')
+          Object.assign(camera, { x: rx + 4, z: rz + 3, a: -0.785, p: 0.681, span: 12 })
+          bounds()
+          render()
+        })
+        await v.takeUp(['建物', 'plan'])
+        for (const pieceId of ['clutter_candle', 'wood_chair', 'double_bed', 'wall_lantern']) {
+          const pt = await page.evaluate((pid) => {
+            const cl = roomPlan().clusters[0]
+            for (const th of cl.building.storeys[0].things) {
+              if (th.piece === pid) {
+                const [cx, cy, cz] = furnBoxGeo(furnBox(th))
+                return furnProject3(cl, [cx, cy, cz])
+              }
+              const sm = (th.on ?? []).find((x) => x.piece === pid)
+              if (sm) {
+                const [cx, cy, cz] = furnBoxGeo(furnBox(th, sm))
+                return furnProject3(cl, [cx, cy, cz])
+              }
+            }
+            return null
+          }, pieceId)
+          expect(pt, pieceId).toBeTruthy()
+          const beforeJson = await page.evaluate(() => JSON.stringify(worldBuildings))
+          if (v.hand) {
+            await v.hand.start([pt])
+            await v.wait(40)
+            await v.hand.end()
+          } else {
+            await page.mouse.move(pt[0], pt[1])
+            await page.mouse.down()
+            await page.mouse.up()
+          }
+          const gone = await page.evaluate((pid) => {
+            const list = worldBuildings[0].storeys[0].things
+            return !list.some((t) => t.piece === pid || (t.on ?? []).some((s) => s.piece === pid))
+          }, pieceId)
+          expect(gone, `${pieceId} erased`).toBe(true)
+          expect(await page.evaluate(() => roomPlan().clusters[0].cells.length)).toBeGreaterThan(20)
+          await v.slowly('1つもどす')
+          expect(await page.evaluate(() => JSON.stringify(worldBuildings)), `${pieceId} restored`).toBe(beforeJson)
+        }
+      })
+    }
   })

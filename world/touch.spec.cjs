@@ -606,7 +606,7 @@ test('D10: a road, water and a fence are whole along the sides of their cells, w
   const roll = dice(75)
   const lines = Array.from({ length: 600 }, () => Array.from({ length: 4 }, () => roll()))
   await page.evaluate(() => ($('size').value = 1))
-  for (const name of ['道', '石だたみ', '水', 'さく']) {
+  for (const name of ['道', '岩はだ', '水', 'さく']) {
     await v.press(name)
     const { cut, drawn: count } = await page.evaluate((all) => {
       const open = []

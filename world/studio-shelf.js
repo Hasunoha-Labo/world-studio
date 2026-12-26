@@ -75,8 +75,7 @@ async function shelfAnswer(asked, late) {
   // The day's allowance is used up: said by the API, or by the network in front of it in its own page.
   if (answer.status === 429) return { problem: 'busy', goals: [] }
   const known = shaped && typeof json.error === 'string' && Object.hasOwn(SHELF_WORDS, json.error)
-  const knownGoal = (g) =>
-    typeof g === 'string' && (ROOM_MEASURES ? g === 'fire' || catalogPieces.has(g) : GOALS.includes(g))
+  const knownGoal = (g) => typeof g === 'string' && (ROOM_MEASURES ? catalogPieces.has(g) : GOALS.includes(g))
   const goals = shaped && Array.isArray(json.missing) ? json.missing.filter(knownGoal) : []
   return { problem: known ? json.error : 'other', goals }
 }

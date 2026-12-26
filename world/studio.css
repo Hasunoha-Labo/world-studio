@@ -416,7 +416,7 @@
   }
 }
 /* The strip a keyboard leaves (typing.js): the field, its name and the answer, and nothing else. */
-#works.typing {
+:is(#works, #project).typing {
   position: fixed;
   inset: var(--seen-top) 0 auto;
   margin: 0 auto;
@@ -425,19 +425,22 @@
 }
 #works.typing > #worksHead,
 #works.typing > #worksBody > :not(.typed),
-#works.typing .typed small {
+#project.typing > form,
+#project.typing > #projectBody > :not(#mapMeta),
+#project.typing #mapMeta > :not(.typed),
+:is(#works, #project).typing .typed small {
   display: none;
 }
-#works.typing > #worksBody > * {
+:is(#works, #project).typing > :is(#worksBody, #projectBody) > * {
   zoom: 1;
 }
-#works.typing > #worksSay {
+:is(#works, #project).typing > :is(#worksSay, #error) {
   /* Whatever room it kept as a dialog: the strip has none to spare. */
   min-height: 0 !important;
   font-size: 14px;
   padding-block: 0 3px;
 }
-#works.typing > #worksBody {
+:is(#works, #project).typing > :is(#worksBody, #projectBody) {
   gap: 2px;
   padding: 3px 10px;
 }

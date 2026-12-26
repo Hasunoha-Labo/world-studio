@@ -581,13 +581,10 @@ describe('turning (turnBuilding and validTurns)', () => {
 })
 
 describe('reachability (reachBuilding and goalMatchesPiece)', () => {
-  test('matches fire pieces and checks walkability through doors, corridors, and rugs', () => {
-    const firePieces = catalog.furniture.pieces.filter((p) => p.kind === 'fire')
-    assert.ok(firePieces.length >= 7)
-    for (const fp of firePieces) assert.equal(goalMatchesPiece('fire', fp.id, catalog), true)
-    assert.equal(goalMatchesPiece('fire', 'candle_ring', catalog), false)
-    assert.equal(goalMatchesPiece('bed', 'bed', catalog), true)
-    assert.equal(goalMatchesPiece('bed', 'double_bed', catalog), false)
+  test('matches exact piece IDs and checks walkability through doors, corridors, and rugs', () => {
+    assert.equal(goalMatchesPiece('bed', 'bed'), true)
+    assert.equal(goalMatchesPiece('bed', 'double_bed'), false)
+    assert.equal(goalMatchesPiece('fire', 'hearth'), false)
 
     const sealed = {
       at: [0, 0],

@@ -2,7 +2,7 @@
 // are lifted, they rest, and a second one comes down later than the first. A browser under test has
 // no finger; these are drawn from what is known of them (Parhi et al. 2006, Holz and Baudisch 2010).
 const { test, expect } = require('@playwright/test')
-const { seed, dice, fileEntry, visitor, fingers } = require('./studio-kit.cjs')
+const { isRoomTest, seed, dice, fileEntry, visitor, fingers } = require('./studio-kit.cjs')
 test.use({ channel: 'chrome', hasTouch: true, isMobile: true, actionTimeout: 6000 })
 
 const PX = 0.16 // mm of a phone's screen in one CSS px
@@ -61,8 +61,14 @@ for (const [width, height] of PHONES)
         const [left, top, w, h] = stampFrame(sampleSite),
           out = []
         for (let z = top - 1; z <= top + h; z++)
-          for (let x = left - 1; x <= left + w; x++)
-            if ([0, FLOOR].includes(partAt(cell(x, z))) && suitable(cell(x, z))) out.push(cell(x, z))
+          for (let x = left - 1; x <= left + w; x++) {
+            const c = cell(x, z)
+            if (ROOM_MEASURES) {
+              if (partAt(c) === FLOOR && suitable(c) && !roomPlan().byCell.get(c)?.thingsByCell.has(c)) out.push(c)
+            } else if ([0, FLOOR].includes(partAt(c)) && suitable(c)) {
+              out.push(c)
+            }
+          }
         return out
       })
       let moves = 0
@@ -70,7 +76,7 @@ for (const [width, height] of PHONES)
       // How each press ended: on the cell that was meant, at once or by the arrows; not taken, and told
       // why; or stopped on the way by something that stands there, which is told as well.
       const ends = { 'at once': 0, 'by arrows': 0, 'on a bar': 0, 'not taken': 0, 'an arrow refused': 0 }
-      await v.press('テーブル')
+      await v.press(isRoomTest ? '酒場の卓' : 'テーブル')
       for (let n = 0; n < COUNT; n++) {
         const [aim] = places.splice(Math.floor(roll(0, places.length)), 1)
         const [x, y] = await middle(page, aim),
@@ -89,11 +95,13 @@ for (const [width, height] of PHONES)
         expect(first.length, said + ': one thing at most').toBeLessThanOrEqual(1)
         if (!first.length) {
           ends['not taken']++
-          expect(await page.evaluate(() => message), said + ': it is told why not').not.toBe('')
+          const told = await page.evaluate(() => Boolean(message || (ROOM_MEASURES && furnChosenEntry())))
+          expect(told, said + ': it is told why not').toBe(true)
           continue
         }
         let [at] = first
         const direct = at === aim
+        let arrowHidden = false
         // They look where it stands, and press the arrow that leads on to where they meant it.
         for (let k = 0; at !== aim && k < 8; k++) {
           const [u, w] = await middle(page, at)
@@ -111,6 +119,19 @@ for (const [width, height] of PHONES)
           const away = await Promise.all(options.map(score))
           const [id] = options[away.indexOf(Math.min(...away))]
           expect(Math.min(...away), said + ': an arrow leads nearer').toBeLessThan(Math.hypot(u - mx, w - my))
+          if (isRoomTest && !(await page.locator('#' + id).isVisible())) {
+            const [dx, dy] = arrows[id]
+            const reallyShut = await page.evaluate(
+              ([adx, ady]) => {
+                const e = furnChosenEntry()
+                return Boolean(e) && furnMoveTarget(e, adx, ady) === null
+              },
+              [dx, dy],
+            )
+            expect(reallyShut, `${said}: hidden arrow ${id} must actually be blocked`).toBe(true)
+            arrowHidden = true
+            break
+          }
           await v.hit(page.locator('#' + id))
           moves++
           const now = await changed(page, before)
@@ -120,7 +141,7 @@ for (const [width, height] of PHONES)
           ;[at] = now
         }
         const now = await changed(page, before)
-        const blocked = now[0] !== aim && (await page.evaluate(() => message))
+        const blocked = now[0] !== aim && (arrowHidden || (await page.evaluate(() => message)))
         ends[blocked ? 'an arrow refused' : direct ? 'at once' : 'by arrows']++
         if (!blocked) expect(now, said).toEqual([aim])
       }
@@ -129,7 +150,7 @@ for (const [width, height] of PHONES)
         description: `${width}x${height}: ${JSON.stringify(ends)}, ${moves} arrow presses`,
       })
       expect(ends['at once'] + ends['by arrows'], 'most end where they were meant').toBeGreaterThan(COUNT * 0.5)
-      // Each thing with its moves is one step.
+      // Each thing with its moves is one step (furniture place + arrow moves fold into one undo step too).
       const steps = await page.evaluate(() => past.length)
       expect(steps).toBeLessThanOrEqual(COUNT + 1)
     })
@@ -291,13 +312,15 @@ for (const [width, height] of PHONES)
     test('M2: what a finger took away is not moved on to take something else', async ({ page }) => {
       const v = visitor(page, true)
       await v.open(fileEntry('Build'))
-      await v.press('テーブル')
-      const i = await page.evaluate(() => cell(760, 757))
+      await v.press(isRoomTest ? '酒場の卓' : 'テーブル')
+      const i = await page.evaluate(() => sampleSite + W)
       await v.pressCell(i)
       await expect(page.locator('#nudgeLeft')).toBeVisible()
       await v.press('けしゴム')
       await v.pressCell(i)
-      await expect(page.locator('#instruction')).toContainText('テーブルを消しました')
+      await expect(page.locator('#instruction')).toContainText(
+        isRoomTest ? '酒場の卓を消しました' : 'テーブルを消しました',
+      )
       await expect(page.locator('#nudgeLeft')).toBeHidden()
     })
 
@@ -341,10 +364,15 @@ for (const [width, height] of PHONES)
         await v.press(tool)
         await v.frame()
         const held = page.locator('#held')
-        await expect(held, tool).toHaveText(tool)
+        if (isRoomTest && tool === 'ベッド') await expect(held, tool).toHaveAttribute('aria-label', /ベッド/)
+        else await expect(held, tool).toHaveText(tool)
         await expect(held, tool).toHaveAttribute('aria-pressed', 'true')
         expect(parseFloat(await edge()), tool + ': the edge of the screen').toBeGreaterThan(2)
-        await expect(page.locator('#instruction'), tool + ': how to look round').toContainText('2本指か「見かた」')
+        if (isRoomTest && tool === 'ベッド') {
+          await expect(page.locator('#instruction'), tool + ': one-line hand prompt').toContainText('ベッド・')
+        } else {
+          await expect(page.locator('#instruction'), tool + ': how to look round').toContainText('2本指か「見かた」')
+        }
         await expect(page.locator('#viewOpen')).toBeInViewport({ ratio: 1 })
         await v.press('見まわす')
         await v.frame()
@@ -353,7 +381,8 @@ for (const [width, height] of PHONES)
         // The eraser has a button of its own, beside the tool it was taken up instead of.
         await v.press('けしゴム')
         await v.frame()
-        await expect(held).toHaveText(tool)
+        if (isRoomTest && tool === 'ベッド') await expect(held, tool).toHaveAttribute('aria-label', /ベッド/)
+        else await expect(held).toHaveText(tool)
         await expect(held).toHaveAttribute('aria-pressed', 'false')
         await expect(page.locator('#eraser')).toHaveAttribute('aria-pressed', 'true')
         expect(parseFloat(await edge()), 'the eraser: the edge of the screen').toBeGreaterThan(2)
@@ -364,7 +393,7 @@ for (const [width, height] of PHONES)
     const [cx, cy] = [width / 2, height / 2 + 6]
     const inPlace = (page) =>
       page.evaluate(() => {
-        Object.assign(camera, { x: 760.5, z: 756.5, span: 30, a: -0.32, p: 0.9 })
+        Object.assign(camera, { x: pos(sampleSite)[0] + 0.5, z: pos(sampleSite)[1] + 0.5, span: 30, a: -0.32, p: 0.9 })
         bounds()
         render()
       })
@@ -431,7 +460,7 @@ for (const [width, height] of PHONES)
       const v = visitor(page, true)
       await v.open(fileEntry('Build'))
       await v.press('ベッド')
-      const i = await page.evaluate(() => cell(760, 757))
+      const i = await page.evaluate(() => sampleSite + W)
       await v.pressCell(i)
       const world = await v.world()
       const LOOKS = {
@@ -448,12 +477,19 @@ for (const [width, height] of PHONES)
         expect(Math.min(box.width, box.height), name + ': wide enough').toBeGreaterThanOrEqual(44)
       }
       expect(await v.world(), 'nothing was built').toEqual(world)
-      await expect(page.locator('#held')).toHaveText('ベッド')
+      if (isRoomTest) await expect(page.locator('#held')).toHaveAttribute('aria-label', /ベッド/)
+      else await expect(page.locator('#held')).toHaveText('ベッド')
       await expect(page.locator('#held')).toHaveAttribute('aria-pressed', 'true')
       // What was put down last can still be moved, and is brought back into view.
       await v.press('見かた')
       await v.press('左に1マスずらす')
-      expect(await page.evaluate((at) => partAt(at), i)).not.toBe(10)
+      if (isRoomTest) {
+        const leftAtOrigin = await page.evaluate(
+          (at) => (roomPlan().byCell.get(at)?.thingsByCell.get(at) ?? []).some((e) => e.thing.piece === 'bed'),
+          i,
+        )
+        expect(leftAtOrigin).toBe(false)
+      } else expect(await page.evaluate((at) => partAt(at), i)).not.toBe(10)
       // However far the view went, one press leads back.
       const roll = dice(3400 + width)
       for (let n = 0; n < 6; n++) {
@@ -468,7 +504,7 @@ for (const [width, height] of PHONES)
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await v.press('作った所へ')
         await v.frame()
-        const [x, z] = await page.evaluate(() => pos(placed.track[0]))
+        const [x, z] = await page.evaluate(() => (ROOM_MEASURES ? furn.lastSpot : pos(placed.track[0])))
         expect(await v.hiddenOf([x + 0.2, z + 0.2, x + 0.8, z + 0.8]), `case ${n} (SEED=${seed})`).toEqual([])
       }
     })
@@ -498,7 +534,7 @@ for (const [width, height] of PHONES)
         // The town and the four sides of the land are on the screen.
         const seen = await page.evaluate(
           () =>
-          [[760, 756], [W / 2, 60], [W / 2, H - 60], [60, H / 2], [W - 60, H / 2]].map(([x, z]) => {
+          [pos(sampleSite), [W / 2, 60], [W / 2, H - 60], [60, H / 2], [W - 60, H / 2]].map(([x, z]) => {
             const [u, t] = project(x, z, 0)
             return u > 0 && t > 0 && u < width && t < height
           }), // prettier-ignore

@@ -495,8 +495,8 @@ let worldTimer = 0,
   worldSeen = null, // the text this page last read from or wrote to storage
   worldShut = null, // the last text there that could not be read here
   worldShort = false, // whether what was read last had more history than could be taken in
-  worldSteps = [] // the two ends of the history as this page last read or wrote it
-const worldEnds = () => [past.at(-1), future.at(-1)]
+  worldSteps = [] // the two ends of the history and the names as this page last read or wrote them
+const worldEnds = () => [past.at(-1), future.at(-1), worldNames]
 const worldMine = () => worldEnds().some((step, k) => step !== worldSteps[k]) // changed here since
 const modeNow = () => (!editing ? 'view' : building ? 'build' : sculpt ? 'height' : 'surface')
 function worldChanged() {
@@ -525,7 +525,7 @@ function saveWorld() {
   // Unchanged by the visitor: written only where nothing is lost by it, over what this page last saw. There an
   // editor's view is worth writing, and a world that is kept nowhere.
   if (!worldMine() && (there !== worldSeen || (there !== null && !editing))) return
-  const untouched = !totalChanges() && !past.length && !future.length
+  const untouched = !totalChanges() && !past.length && !future.length && !worldNames.title && !worldNames.author
   const text = untouched ? null : worldText()
   const strangers = there !== null && there !== worldSeen && !worldIn(there)
   try {
@@ -544,6 +544,7 @@ function saveWorld() {
       )
     worldFull = true
   }
+  sayKeeps()
 }
 // What a kept text says of the world, without the view it was left with.
 function worldOf(text) {
@@ -597,7 +598,10 @@ function followWorld() {
   hover = null
   for (const j of raised.keys()) writeHeight(j)
   for (const i of draft.keys()) setCell(i)
-  if (ROOM_MEASURES) savingReplaceBuildings([])
+  if (ROOM_MEASURES) {
+    savingReplaceBuildings([])
+    furnClearChosen()
+  }
   past.length = future.length = 0
   readWorld(text)
   worldSteps = worldEnds()
@@ -624,7 +628,7 @@ function readStep(step) {
     })
   }
   const isCellValue = (v) =>
-    v === undefined || (Number.isInteger(v) && v >= 0 && v < 8 * (RUG + 1) && [0, 1, 2, 3, 5].includes(v % 8))
+    v === undefined || (Number.isInteger(v) && v >= 0 && v < 8 * (RUG + 1) && [0, 1, 2, 3, 5, 6, 7].includes(v % 8))
   const isLevel = (v) => v === undefined || (Number.isInteger(v) && v >= 0 && v <= HEIGHT_LIMIT)
   const isCorner = (j) => Number.isInteger(j) && j >= 0 && j < STRIDE * (H + 1)
   const view = (v) => {
@@ -641,6 +645,7 @@ function readStep(step) {
     diff: changes(step.diff, valid, isCellValue),
     elevations: changes(step.elevations, isCorner, isLevel),
     views: step.views === null ? null : { before: view(step.views.before), after: view(step.views.after) },
+    ...(step.names && { names: readNames(step.names) }),
     ...(buildings && { buildings }),
     ...(stamp && { stamp }),
     ...(stampCells && { stampCells }),
@@ -702,9 +707,13 @@ function readWorld(text) {
   const found = text === null ? null : worldIn(text)
   worldSeen = found && text
   worldShort = false
+  worldNames = found?.names ?? NO_NAMES
   stamps = []
   theirs.clear()
-  if (ROOM_MEASURES) savingReplaceBuildings([])
+  if (ROOM_MEASURES) {
+    savingReplaceBuildings([])
+    furnClearChosen()
+  }
   if (!found) return null
   const { saved } = found
   for (const [j, v] of found.levels) writeHeight(j, v)

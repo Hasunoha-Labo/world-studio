@@ -2,7 +2,7 @@
 // took and left, why something was refused, that a press was taken, and that the view keeps still
 // for someone who asks for little motion.
 const { test, expect } = require('@playwright/test')
-const { SIZES, seed, dice, fileEntry, visitor } = require('./studio-kit.cjs')
+const { SIZES, seed, dice, fileEntry, visitor, data, cellAt, openField } = require('./studio-kit.cjs')
 test.use({ channel: 'chrome' })
 
 const sentence = (page) => page.locator('#instruction')
@@ -99,7 +99,7 @@ test('M1: a view that shows what came back already stays as it is', async ({ pag
   const v = visitor(page, false)
   await v.open(fileEntry('Build'))
   await page.evaluate(() => {
-    const i = cell(760, 757)
+    const i = sampleSite + W
     setCell(i, addItem(0, BED))
     commit([[i, addItem(0, RUG)]])
   })
@@ -163,11 +163,11 @@ test('M2: a tap that comes twice does not take the floor as well, a second one l
   await page.clock.runFor(3000)
   await page.evaluate(() => takeEraser())
   for (const [x, z] of [
-    [757, 754],
-    [763, 756],
-    [760, 757],
-    [760, 753],
-  ]) {
+    [-3, -2],
+    [3, 0],
+    [0, 1],
+    [0, -3],
+  ].map(([dx, dz]) => [data.lot[0] + dx, data.lot[1] + dz])) {
     // prettier-ignore
     await v.lookDownOn(await page.evaluate(([a, b]) => cell(a, b), [x, z]))
     await page.clock.runFor(2000)
@@ -188,8 +188,8 @@ test('M2: a tap that comes twice does not take the floor as well, a second one l
 test('M2: on the ground, what stands there goes before the ground that was laid', async ({ page }) => {
   const v = visitor(page, false)
   await v.open(fileEntry('Sandbox'))
-  await v.press('石だたみ')
-  const i = await page.evaluate(() => cell(764, 756))
+  await v.press('岩はだ')
+  const i = cellAt(...openField(3, 3))
   await v.lookDownOn(i)
   const value = () => page.evaluate((at) => draft.get(at), i)
   await v.pressCell(i)
@@ -199,7 +199,7 @@ test('M2: on the ground, what stands there goes before the ground that was laid'
     await v.press('けしゴム')
     await v.pressCell(i)
     expect(await value(), thing).toBe(5)
-    await expect(sentence(page)).toHaveText(`${thing}を消しました。石だたみはのこっています`)
+    await expect(sentence(page)).toHaveText(`${thing}を消しました。岩はだはのこっています`)
   }
   await v.pressCell(i)
   expect(await value()).toBe(undefined)
@@ -210,7 +210,7 @@ test('M3: a press that finds the same thing there already says so', async ({ pag
   await v.open(fileEntry('Sandbox'))
   const i = await page.evaluate(() => cell(735, 735))
   for (const [mode, tools] of Object.entries({
-    地面: ['道', '石だたみ', '松の木', '家', 'さく'],
+    地面: ['道', '岩はだ', '松の木', '家', 'さく'],
     建物: ['ゆか', 'かべ', 'テーブル', 'だんろ'],
   })) {
     await v.press(mode)
@@ -251,7 +251,7 @@ for (const [size, screen] of SIZES)
         const v = visitor(page, hasTouch)
         await v.open(fileEntry(entry))
         const i = await page.evaluate(`{
-          const openLand = () => soil.findIndex((g, i) => g === 0 && !draft.has(i) && baseAt(i) === 0 && flatness(i) === 0 && !corners(i).some((j) => protectedCorner(j)));
+          const openLand = () => soil.findIndex((g, i) => g === 0 && !draft.has(i) && baseAt(i) === 0 && flatness(i) === 0 && !corners(i).some((j) => protectedCorner(j)) && ![-1, 0, 1].some((a) => [-1, 0, 1].some((b) => walkProtected.has(i + a + b * W))));
           (${make})()[1]
         }`)
         await v.lookDownOn(i)

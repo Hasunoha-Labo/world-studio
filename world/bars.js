@@ -24,6 +24,18 @@ function freeScene() {
     if (wide && width > height) free[2] = min(free[2], left - frame.left - 6)
     else if (wide) free[3] = min(free[3], top - frame.top - 6)
   }
+  if (ROOM_MEASURES && furnSheetOpen()) {
+    const qSheet = furnSheetRect()
+    if (qSheet && qSheet.width && qSheet.height) {
+      if (phone.matches && width > height) free[2] = min(free[2], qSheet.left - frame.left - 6)
+      else {
+        let topEdge = qSheet.top
+        const modesEl = $('modes')
+        if (phone.matches && modesEl && isShown(modesEl)) topEdge = min(topEdge, modesEl.getBoundingClientRect().top)
+        free[3] = min(free[3], topEdge - frame.top - 6)
+      }
+    }
+  }
   return free
 }
 // A line of buttons that is too long for its cell slides, and its `›` moves it on.
@@ -33,6 +45,7 @@ function fitBars() {
     more.hidden = true
     more.hidden = slide.scrollWidth <= slide.clientWidth
   }
+  if (ROOM_MEASURES) furnFitTabsMore()
 }
 function slideOn(slide) {
   const { scrollLeft, clientWidth, scrollWidth } = slide

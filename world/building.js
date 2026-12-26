@@ -23,7 +23,7 @@ const piece = (x, z, previous) => (x >= 0 && x < W && z >= 0 && z < H ? partAt(c
 const isWall = (o) => o >= WALL && o <= DOOR
 const footprint = ['#w##w##w#', 'wb.....bw', '#b..t..b#', '#...r..f#', 'wcc.r.t.w', '#...r...#', '#w##d##w#']
 const legend = { '#': WALL, w: WINDOW, d: DOOR, '.': FLOOR, b: BED, c: COUNTER, t: TABLE, r: RUG, f: FIRE }
-const sampleSite = cell(760, 756)
+const sampleSite = cell(...data.lot)
 // What the stamp puts down: the inn sample where a tap lands, or the rows of a work the visitor is
 // placing. A work is shown at `at` first, the cell it would stand on, and put down from its bar.
 const stamp = { rows: footprint, at: null }
@@ -38,7 +38,7 @@ function paintPart(i) {
   }
   const g = (draft.get(i) ?? baseAt(i)) % 8
   if (!suitable(i)) {
-    stroke.message = '平らな空き地にだけ置けます'
+    stroke.message = walkProtected.get(i) ?? '平らな空き地にだけ置けます'
     return
   }
   if (!draft.has(i) && draft.size >= MAX_CELLS) {
@@ -146,7 +146,7 @@ function drawStampPreview(span) {
         z = top + r
       if (o && x >= 0 && z >= 0 && x < W && z < H && !partAt(cell(x, z))) ghost.set(cell(x, z), addItem(0, o))
     }
-  for (const [i, v] of ghost) drawPart(floor(v / 8), ...pos(i), span, ghost)
+  for (const [i, v] of ghost) drawPart(floor(v / 8), ...pos(i), ghost)
 }
 // Shows the stamp at cell i, or as near to it as the whole work is on the map, with all of it in the
 // free part of the scene.
@@ -180,7 +180,14 @@ function toggleBuilding(on) {
   if (stroke) return
   stop()
   const entering = on && !building
-  if (!on) giveUpPlacing()
+  if (!on) {
+    giveUpPlacing()
+    if (ROOM_MEASURES) {
+      furnCloseSheet(true)
+      furnClearChosen()
+      if (furn.hand) furn.hand.active = false
+    }
+  }
   building = on
   walker = null
   hover = null
@@ -194,6 +201,7 @@ function toggleBuilding(on) {
     viewMode = ''
     if (ROOM_MEASURES && entering) camera.a = ROOM_YAW
     buildingView('plan')
+    if (ROOM_MEASURES && sheet === 'tools') furnOpenSheet()
   } else {
     selectTool('move')
     notifyEdit('')
@@ -204,6 +212,10 @@ function choosePart(id) {
   if (stroke) return
   part = id
   erasing = false
+  if (ROOM_MEASURES && id !== 0) {
+    if (furn.hand) furn.hand.active = false
+    furnClearChosen()
+  }
   notifyEdit('')
   compare(false)
   showHeld()
@@ -211,6 +223,10 @@ function choosePart(id) {
 function buildingView(mode) {
   if (stroke) return
   const gaveUp = mode !== 'plan' && giveUpPlacing()
+  if (ROOM_MEASURES && mode !== 'plan') {
+    furnCloseSheet()
+    furnClearChosen()
+  }
   walker = null
   erasing = false
   stop()
@@ -272,19 +288,26 @@ function buildingHUD() {
   else {
     if (playing) line = playLine()
     else if (walker) line = (indoors(walker.at) ? '建物の中　' : '外　') + say.walk
-    else if (part === 0) line = say.view
+    else if (ROOM_MEASURES && part === 0) {
+      const m = furnMarks()
+      d = m.d
+      line = m.line
+      $('brush').style.stroke = m.stroke
+    } else if (part === 0) line = say.view
     else if (part === STAMP) line = stampLine()
     else if (nudgeLine()) line = NUDGE_LINE
     else
       line =
         part === FLOOR
-          ? 'なぞってゆかをしく・かべや家具もゆかになる・' + say.turn
+          ? ROOM_MEASURES
+            ? 'なぞってゆかをしく・かべもゆかになる'
+            : 'なぞってゆかをしく・かべや家具もゆかになる・' + say.turn
           : say.press + 'で置く・なぞると続けて置く・' + say.turn
     // A work being placed is outlined where it would stand; anything else, where the pointer is.
     const stamping = !walker && part === STAMP,
       spot = stamping && placing ? stamp.at : hover
     if (camera.span > NEAR && !canNavigate()) line = 'つくりたい所を' + say.press + 'すると近づきます'
-    else if (spot !== null && !canNavigate() && (!walker || spot !== walker.at)) {
+    else if (spot !== null && !canNavigate() && (!walker || spot !== walker.at) && !(ROOM_MEASURES && part === 0)) {
       const [x, z] = pos(spot),
         [left, top, w, h] = stamping ? stampFrame(spot) : [x, z, 1, 1]
       const ok = walker ? walkable(spot) : stamping ? innPlan(spot) : suitable(spot)
@@ -712,17 +735,14 @@ function roofOver(x, z) {
   if (!componentGeometry.has(roof)) componentGeometry.set(roof, roofBoxes(a, b))
   return [roof, componentGeometry.get(roof)]
 }
-function drawPart(o, x, z, span, plan) {
-  const y = span < 95 ? centerStep(cell(x, z)) : -1
+function drawPart(o, x, z, plan) {
+  // Its own height from afar too: that of the land is smoothed there, and beside a slope tears the roof apart.
+  const y = centerStep(cell(x, z))
   function add(key, boxes, rot = 0) {
     if (!groups.has(key)) buildGroup(key, triangles(boxes))
     groups.get(key).list.push(x + 0.5, y, z + 0.5, rot)
   }
   const open = partsOpen()
-  if (span >= 75 && !open) {
-    add('distant', [[0, 1.5, 0, 1, 3, 1, brick]])
-    return
-  }
   partLayers(o, x, z, open, add, plan)
   if (open) return
   add(...roofOver(x, z))
@@ -740,7 +760,7 @@ let pickedRoof = false,
 // above the terrain is the foremost visible box, including at the map edge.
 function sightLine(px, py) {
   const { a, p, span } = camera
-  const [dx, dz] = delta(px - width / 2, py - height / 2 - (focusY() * cos(p) * height) / span)
+  const [dx, dz] = delta(px - viewCenterX(), py - viewCenterY() - (focusY() * cos(p) * height) / span)
   return { ox: camera.x + dx, oz: camera.z + dz, vx: (-sin(a) * cos(p)) / sin(p), vz: (cos(a) * cos(p)) / sin(p) }
 }
 function pickPart(px, py, gx, gz) {
@@ -852,19 +872,28 @@ function partIcon(o) {
 }
 function setupBuilding(restored) {
   $('overhead').onclick = toggleAngle
-  const names = [
-    [0, '見まわす'],
-    [FLOOR, 'ゆか'],
-    [WALL, 'かべ'],
-    [WINDOW, 'まど'],
-    [DOOR, '入口'],
-    [BED, 'ベッド'],
-    [COUNTER, '受付'],
-    [TABLE, 'テーブル'],
-    [FIRE, 'だんろ'],
-    [RUG, 'じゅうたん'],
-    [STAMP, '宿屋'],
-  ]
+  const names = ROOM_MEASURES
+    ? [
+        [0, '見まわす'],
+        [FLOOR, 'ゆか'],
+        [WALL, 'かべ'],
+        [WINDOW, 'まど'],
+        [DOOR, '入口'],
+        [STAMP, '宿屋'],
+      ]
+    : [
+        [0, '見まわす'],
+        [FLOOR, 'ゆか'],
+        [WALL, 'かべ'],
+        [WINDOW, 'まど'],
+        [DOOR, '入口'],
+        [BED, 'ベッド'],
+        [COUNTER, '受付'],
+        [TABLE, 'テーブル'],
+        [FIRE, 'だんろ'],
+        [RUG, 'じゅうたん'],
+        [STAMP, '宿屋'],
+      ]
   for (const [id, name] of names) {
     const btn = document.createElement('button')
     btn.dataset.part = id
@@ -875,6 +904,7 @@ function setupBuilding(restored) {
     }
     $('parts').append(btn)
   }
+  if (ROOM_MEASURES) furnSetupBuilding()
   for (const btn of $('buildingViews').querySelectorAll('[data-view]'))
     btn.onclick = () => buildingView(btn.dataset.view)
   $('sample').onclick = () => {

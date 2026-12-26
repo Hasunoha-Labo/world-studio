@@ -2,7 +2,7 @@
 // has only just come under it. Time stands still between the presses here, and moves on by as much
 // as the test says; nothing else in the tests of this page presses this fast (see `patient`).
 const { test, expect } = require('@playwright/test')
-const { SIZES, seed, dice, samples, filePath, fileEntry, fingers, visitor } = require('./studio-kit.cjs')
+const { isRoomTest, SIZES, seed, dice, samples, filePath, fileEntry, fingers, visitor } = require('./studio-kit.cjs')
 test.use({ channel: 'chrome' })
 
 const kept = (page) =>
@@ -376,7 +376,7 @@ test('D1: a key that is held down on a button presses it once', async ({ page })
   const v = visitor(page, false)
   await v.open(fileEntry('Build'))
   await page.evaluate(() => {
-    choosePart(BED)
+    choosePart(ROOM_MEASURES ? FLOOR : BED)
     for (let n = 0; n < 6; n++) {
       setCell(cell(735 + n, 735), addItem(0, FLOOR))
       commit(new Map([[cell(735 + n, 735), undefined]]), new Map())
@@ -667,7 +667,7 @@ for (const [width, height] of DIALOG_SIZES)
       }
       await v.press('作品')
       await v.choose('＋ いまの建物を作品にする')
-      expect(await answered('だんろ'), 'one goal too many').toEqual([])
+      expect(await answered(isRoomTest ? '石の暖炉' : 'だんろ'), 'one goal too many').toEqual([])
       expect(await answered('この端末に残す'), 'no title').toEqual([])
       await page.evaluate((work) => {
         postWork = (item) => Promise.resolve({ item, problem: 'code', goals: [] })

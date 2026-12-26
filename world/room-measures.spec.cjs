@@ -4,7 +4,7 @@
 const { test, expect } = require('@playwright/test')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
-const { seed, dice } = require('./studio-kit.cjs')
+const { seed, dice, openField } = require('./studio-kit.cjs')
 
 test.use({ channel: 'chrome', actionTimeout: 15_000 })
 
@@ -191,10 +191,14 @@ function generateHouse(kind, roll) {
 
 const FAMILIES = ['ragged', 'courtyard', 'innerWall', 'lShape', 'corridor', 'gardenWall', 'oneCellRoom', 'posts']
 
+// An open field of the land, found in its data; the page knows it by the same names.
+const [FX, FZ] = openField(34, 30).map((at) => at - 2)
+
 async function openRoomPage(page, name = 'Room-Build', viewport = { width: 390, height: 664 }) {
   await page.setViewportSize(viewport)
   await page.goto(pageUrl(name), { waitUntil: 'load' })
   await page.waitForFunction(() => typeof draft !== 'undefined' && typeof camera !== 'undefined')
+  await page.evaluate(([x, z]) => Object.assign(globalThis, { FX: x, FZ: z }), [FX, FZ])
 }
 
 async function clearFlatSite(page, ox = 710, oz = 710, w = 8, h = 8) {
@@ -242,11 +246,23 @@ async function layTestRows(page, rows, ox = 710, oz = 710) {
           if (z < top + r.length + 2 && x < left + r[0].length + 2) setCell(cell(x, z), 0)
         }
       }
+      const furnCells = []
       r.forEach((line, rz) => {
         ;[...line].forEach((ch, cx) => {
-          if (legend[ch]) setCell(cell(left + cx, top + rz), addItem(0, legend[ch]))
+          if (!legend[ch]) return
+          const o = legend[ch]
+          if (o >= BED) {
+            setCell(cell(left + cx, top + rz), addItem(0, FLOOR))
+            furnCells.push([cx, rz, o === RUG ? 'round_rug' : 'bed'])
+          } else {
+            setCell(cell(left + cx, top + rz), addItem(0, o))
+          }
         })
       })
+      for (const [cx, rz, piece] of furnCells) {
+        const cl = roomPlan().byCell.get(cell(left + cx, top + rz))
+        if (cl) furnPlaceFloorOrWall(cl, piece, left + cx - cl.minX, top + rz - cl.minZ, 0)
+      }
       past.length = future.length = 0
       lastErased.at = -Infinity
       if (!editing) setEditing(true)
@@ -338,7 +354,7 @@ test.describe('switch isolation, save round-trip, kit measures, and view entry',
         }
         return { w: x1 - x0, h: y1 - y0, d: z1 - z0, y0, y1 }
       }
-      const wallKey = [...groups.keys()].find((k) => k.startsWith('rp:wall:0:1.0000:0'))
+      const wallKey = [...groups.keys()].find((k) => k.startsWith('rp:wall:0:0:0.0000:1.0000'))
       const wallBox = boundsOf(wallKey)
       // Wall body thickness (vertices strictly below the top cap rail, which has a 5 mm decorative overhang).
       const wallGeo = groups.get(wallKey)?.geo
@@ -449,7 +465,7 @@ test.describe('switch isolation, save round-trip, kit measures, and view entry',
     }, saved)
     // Unit 2 writes v4 worlds & v2 works: switch-off (main's page) refuses both with its own sentences.
     expect(openedOff).toEqual({
-      designError: '別の地図でつくった世界なので、ここでは読めません。いまの世界はそのままです。',
+      designError: 'ちがう版のスタジオでつくった世界のため、この画面では開けませんでした（いまの世界はそのままです）。',
       cellCount: 0,
       workError: 'format',
     })
@@ -465,8 +481,8 @@ test.describe('switch isolation, save round-trip, kit measures, and view entry',
 
     // Opening a saved v4 world containing a closed ring without floor must add NO floor by itself.
     const openedRing = await pageOn.evaluate(() => {
-      const ox = 758
-      const oz = 754
+      const ox = FX
+      const oz = FZ
       const ringJson = JSON.stringify({
         version: 4,
         heights: [],
@@ -687,8 +703,11 @@ test.describe('readWalls truth, rendered pixels, cutaway, and what-is-seen-is-pr
             for (let lx = 0; lx < w; lx++) {
               const c = cell(ox + lx, oz + lz)
               const o = partAt(c)
+              const hasSolidThing = cluster.thingsByCell
+                .get(c)
+                ?.some((th) => catalogPieces.get(th.piece)?.passes !== 'flat')
               // Non-furniture building cells must match readWalls.standable (posts/pockets are NOT walkable!).
-              if (o >= FLOOR && (o < BED || o === RUG)) {
+              if (o >= FLOOR && !hasSolidThing) {
                 const wantStand = cluster.walls.standable(lx, lz)
                 if (walkable(c) !== wantStand) standErr.push(`${lx},${lz}:got=${walkable(c)}:want=${wantStand}`)
               }
@@ -721,14 +740,16 @@ test.describe('readWalls truth, rendered pixels, cutaway, and what-is-seen-is-pr
           camera.a = savedA
           for (const p of cluster.panels) {
             if (!roomPanelCut(p, true)) continue
-            const boxes = roomPanelBoxes(p.kind, true, p.len, p.outSide < 0)
-            for (const [, by, , , bh] of boxes) {
-              if (by - bh / 2 < ROOM_FLOOR_H - 1e-4 || by + bh / 2 > ROOM_FLOOR_H + ROOM_CUT_H + 1e-4) {
-                floating.push([p.kind, by, bh])
+            for (const slab of p.slabs) {
+              const boxes = roomSlabBoxes(p.kind, true, p.outSide < 0, slab.u0, slab.u1)
+              for (const [, by, , , bh] of boxes) {
+                if (by - bh / 2 < ROOM_FLOOR_H - 1e-4 || by + bh / 2 > ROOM_FLOOR_H + ROOM_CUT_H + 1e-4) {
+                  floating.push([p.kind, by, bh])
+                }
               }
             }
-            const wx = cluster.minX + p.cx
-            const wz = cluster.minZ + p.cz
+            const wx = cluster.minX + p.mx
+            const wz = cluster.minZ + p.mz
             const ownerC = cell(cluster.minX + p.ox, cluster.minZ + p.oz)
             const base = centerStep(ownerC) * zoomY
             const [px, py] = project(wx, wz, base + ROOM_FLOOR_H + 0.75)
@@ -760,8 +781,8 @@ test.describe('readWalls truth, rendered pixels, cutaway, and what-is-seen-is-pr
     const cornerSplit = await page.evaluate(() => {
       for (const i of draft.keys()) setCell(i)
       if (ROOM_MEASURES) savingReplaceBuildings([])
-      const ox = 758
-      const oz = 754
+      const ox = FX
+      const oz = FZ
       for (const [x, z] of [
         [0, 0],
         [1, 0],
@@ -964,7 +985,7 @@ test.describe('real walking, arrow keys, play taps, and goal reachability', () =
       if (!goals.length) continue
       checkedGoals += goals.length
       const pieceOf = { b: 'bed', c: 'reception_desk', t: 'tavern_table', f: 'campfire', r: 'round_rug' }
-      const goalOf = { b: 'bed', c: 'reception_desk', t: 'tavern_table', f: 'fire' }
+      const goalOf = { b: 'bed', c: 'reception_desk', t: 'tavern_table', f: 'campfire' }
       const things = []
       const cleanRows = rows.map((row, rz) =>
         [...row]
@@ -1116,14 +1137,14 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
       )
 
     // 1. Close a 4x4 ring with real mouse drags -> 4 interior cells get FLOOR; ONE 「1つもどす」 removes wall & floor!
-    await clearFlatSite(page, 758, 754, 6, 6)
+    await clearFlatSite(page, FX, FZ, 6, 6)
     await page.evaluate(() => {
       choosePart(WALL)
       render()
     })
     const dragCells = async (coords) => {
       const pts = []
-      for (const [dx, dz] of coords) pts.push(await projectPoint(page, 758 + dx + 0.5, 754 + dz + 0.5, 0.05))
+      for (const [dx, dz] of coords) pts.push(await projectPoint(page, FX + dx + 0.5, FZ + dz + 0.5, 0.05))
       await page.mouse.move(pts[0][0], pts[0][1])
       await page.mouse.down()
       for (let k = 1; k < pts.length; k++) await page.mouse.move(pts[k][0], pts[k][1], { steps: 4 })
@@ -1142,7 +1163,7 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
       [3, 2],
       [3, 3],
     ])
-    expect(await countInterior(758, 754, 4, 4, 6), 'open U-ring gets no floor').toBe(0)
+    expect(await countInterior(FX, FZ, 4, 4, 6), 'open U-ring gets no floor').toBe(0)
     // Close south wall -> 2x2 = 4 interior floor cells appear automatically!
     await dragCells([
       [0, 3],
@@ -1150,13 +1171,13 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
       [2, 3],
       [3, 3],
     ])
-    expect(await countInterior(758, 754, 4, 4, 6), 'closed 4x4 ring auto-floors all 4 interior cells').toBe(4)
+    expect(await countInterior(FX, FZ, 4, 4, 6), 'closed 4x4 ring auto-floors all 4 interior cells').toBe(4)
 
     // ONE click on 「1つもどす」 removes both the closing south wall AND all 4 auto-floor cells.
     await page.locator('#undo').click()
-    expect(await countInterior(758, 754, 4, 4, 6), 'one undo takes back auto-floor').toBe(0)
+    expect(await countInterior(FX, FZ, 4, 4, 6), 'one undo takes back auto-floor').toBe(0)
     expect(
-      await page.evaluate(() => [1, 2].map((x) => partAt(cell(758 + x, 754 + 3)))),
+      await page.evaluate(() => [1, 2].map((x) => partAt(cell(FX + x, FZ + 3)))),
       'one undo takes back closing wall line too',
     ).toEqual([0, 0])
 
@@ -1165,26 +1186,26 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
       [0, 3],
       [1, 3],
     ])
-    expect(await countInterior(758, 754, 4, 4, 6)).toBe(0)
-    const gapCenterPt = await projectPoint(page, 758 + 2.5, 754 + 3.5, 0.05)
+    expect(await countInterior(FX, FZ, 4, 4, 6)).toBe(0)
+    const gapCenterPt = await projectPoint(page, FX + 2.5, FZ + 3.5, 0.05)
     await page.evaluate(() => {
       choosePart(WINDOW)
       render()
     })
     await page.mouse.click(gapCenterPt[0], gapCenterPt[1])
-    expect(await countInterior(758, 754, 4, 4, 6), 'single tap of WINDOW at gap center lays floor').toBe(4)
-    expect(await page.evaluate(() => [partAt(cell(758 + 2, 754 + 3)), partAt(cell(758 + 3, 754 + 3))])).toEqual([8, 7])
+    expect(await countInterior(FX, FZ, 4, 4, 6), 'single tap of WINDOW at gap center lays floor').toBe(4)
+    expect(await page.evaluate(() => [partAt(cell(FX + 2, FZ + 3)), partAt(cell(FX + 3, FZ + 3))])).toEqual([8, 7])
 
     // Undo and re-close the same near-corner gap at its exact center with DOOR.
     await page.locator('#undo').click()
-    expect(await countInterior(758, 754, 4, 4, 6)).toBe(0)
+    expect(await countInterior(FX, FZ, 4, 4, 6)).toBe(0)
     await page.evaluate(() => {
       choosePart(DOOR)
       render()
     })
     await page.mouse.click(gapCenterPt[0], gapCenterPt[1])
-    expect(await countInterior(758, 754, 4, 4, 6), 'single tap of DOOR at gap center lays floor').toBe(4)
-    expect(await page.evaluate(() => [partAt(cell(758 + 2, 754 + 3)), partAt(cell(758 + 3, 754 + 3))])).toEqual([9, 7])
+    expect(await countInterior(FX, FZ, 4, 4, 6), 'single tap of DOOR at gap center lays floor').toBe(4)
+    expect(await page.evaluate(() => [partAt(cell(FX + 2, FZ + 3)), partAt(cell(FX + 3, FZ + 3))])).toEqual([9, 7])
 
     // 2b. Dragging the FAR (north) side of a 5x5 U-shape from (0,0) to (4,0) must not skip (3,0) and must close & floor.
     await clearFlatSite(page, 710, 710, 5, 5)
@@ -1215,16 +1236,16 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
       'dragging far side of 5x5 U closes without skipping (3,0) and lays all 9 floor cells',
     ).toEqual({ northRow: [7, 7, 7, 7, 7], interiorFloors: 9 })
 
-    // Restore the 4x4 closed ring at (758, 754) for courtyard persistence check below.
-    await clearFlatSite(page, 758, 754, 6, 6)
+    // Restore the 4x4 closed ring at (FX, FZ) for courtyard persistence check below.
+    await clearFlatSite(page, FX, FZ, 6, 6)
     await page.evaluate(() => {
       for (let z = 0; z < 4; z++) {
         for (let x = 0; x < 4; x++) {
           const edge = x === 0 || x === 3 || z === 0 || z === 3
-          setCell(cell(758 + x, 754 + z), addItem(0, edge ? WALL : FLOOR))
+          setCell(cell(FX + x, FZ + z), addItem(0, edge ? WALL : FLOOR))
         }
       }
-      roomFitBox(758, 754, 762, 758)
+      roomFitBox(FX, FZ, FX + 4, FZ + 4)
       stop()
       render()
     })
@@ -1234,28 +1255,28 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
       takeEraser()
       render()
     })
-    const floorPt = await projectPoint(page, 758 + 1.5, 754 + 1.5, 0.06)
+    const floorPt = await projectPoint(page, FX + 1.5, FZ + 1.5, 0.06)
     await page.mouse.click(floorPt[0], floorPt[1])
-    expect(await page.evaluate(() => partAt(cell(758 + 1, 754 + 1)))).toBe(0)
+    expect(await page.evaluate(() => partAt(cell(FX + 1, FZ + 1)))).toBe(0)
 
     await page.evaluate(() => {
       choosePart(WINDOW)
       render()
     })
-    const northWallPt = await projectPoint(page, 758 + 1.5, 754 + 0.06, 0.7)
+    const northWallPt = await projectPoint(page, FX + 1.5, FZ + 0.06, 0.7)
     await page.mouse.click(northWallPt[0], northWallPt[1])
     expect(
       await page.evaluate(() => ({
-        winPlaced: partAt(cell(758 + 1, 754)) === WINDOW,
-        courtyardStillEmpty: partAt(cell(758 + 1, 754 + 1)) === 0,
+        winPlaced: partAt(cell(FX + 1, FZ)) === WINDOW,
+        courtyardStillEmpty: partAt(cell(FX + 1, FZ + 1)) === 0,
       })),
     ).toEqual({ winPlaced: true, courtyardStillEmpty: true })
 
     // 4. Touch nudge arrows move a closed ring's walls and floor together, and nudging a piece into a gap closes & floors!
-    await clearFlatSite(page, 758, 754, 7, 7)
+    await clearFlatSite(page, FX, FZ, 7, 7)
     const nudgeRes = await page.evaluate(() => {
       choosePart(WALL)
-      // Simulate one touch stroke drawing a closed 3x3 ring at (758..760, 754..756).
+      // Simulate one touch stroke drawing a closed 3x3 ring at (FX..FX + 2, FZ..FZ + 2).
       const ring = [
         [0, 0],
         [1, 0],
@@ -1265,29 +1286,29 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
         [1, 2],
         [0, 2],
         [0, 1],
-      ].map(([x, z]) => cell(758 + x, 754 + z))
+      ].map(([x, z]) => cell(FX + x, FZ + z))
       beginStroke({ offsetX: 0, offsetY: 0, pointerId: 1, timeStamp: performance.now() }, ring[0])
       stroke.touch = true
       for (let k = 1; k < ring.length; k++) extendStroke(ring[k])
       endStroke({ pointerId: 1, type: 'pointerup', timeStamp: performance.now() })
-      const beforeCenter = partAt(cell(759, 755))
+      const beforeCenter = partAt(cell(FX + 1, FZ + 1))
       // Nudge once using stepOnMap(1, 0) -> moves walls AND floor together!
       const [du, dv] = stepOnMap(1, 0)
       nudge(1, 0)
-      const oldCenter = partAt(cell(759, 755))
-      const newCenter = partAt(cell(759 + du, 755 + dv))
-      const newWall = partAt(cell(758 + du, 754 + dv))
+      const oldCenter = partAt(cell(FX + 1, FZ + 1))
+      const newCenter = partAt(cell(FX + 1 + du, FZ + 1 + dv))
+      const newWall = partAt(cell(FX + du, FZ + dv))
       historyStep(true)
-      const afterUndo = partAt(cell(759 + du, 755 + dv))
+      const afterUndo = partAt(cell(FX + 1 + du, FZ + 1 + dv))
       return { beforeCenter, oldCenter, newCenter, newWall, afterUndo }
     })
     expect(nudgeRes).toEqual({ beforeCenter: 6, oldCenter: 7, newCenter: 6, newWall: 7, afterUndo: 0 })
 
     // Nudging a single piece INTO a 1-cell gap closes the ring and lays floor!
-    await clearFlatSite(page, 758, 754, 7, 7)
+    await clearFlatSite(page, FX, FZ, 7, 7)
     const gapNudge = await page.evaluate(() => {
       choosePart(WALL)
-      // Lay 3x3 ring missing (759, 756) at bottom middle.
+      // Lay 3x3 ring missing (FX + 1, FZ + 2) at bottom middle.
       for (const [x, z] of [
         [0, 0],
         [1, 0],
@@ -1297,17 +1318,17 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
         [0, 2],
         [0, 1],
       ]) {
-        setCell(cell(758 + x, 754 + z), addItem(0, WALL))
+        setCell(cell(FX + x, FZ + z), addItem(0, WALL))
       }
       // Place 1 piece 1 step away from the gap, then nudge it into the gap!
       const [du, dv] = stepOnMap(0, -1)
-      const startC = cell(759 - du, 756 - dv)
+      const startC = cell(FX + 1 - du, FZ + 2 - dv)
       beginStroke({ offsetX: 0, offsetY: 0, pointerId: 2, timeStamp: performance.now() }, startC)
       stroke.touch = true
       endStroke({ pointerId: 2, type: 'pointerup', timeStamp: performance.now() })
-      const beforeNudge = partAt(cell(759, 755))
+      const beforeNudge = partAt(cell(FX + 1, FZ + 1))
       nudge(0, -1)
-      const afterNudge = partAt(cell(759, 755))
+      const afterNudge = partAt(cell(FX + 1, FZ + 1))
       return { beforeNudge, afterNudge }
     })
     expect(gapNudge).toEqual({ beforeNudge: 0, afterNudge: 6 })
@@ -1346,28 +1367,28 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
       }
 
       // (a) Water inside
-      resetArea(758, 754, 4, 4)
-      setCell(cell(759, 755), 3) // water
-      closeRing(758, 754, 4, 4)
-      const waterFloors = countFloor(758, 754, 4, 4)
+      resetArea(FX, FZ, 4, 4)
+      setCell(cell(FX + 1, FZ + 1), 3) // water
+      closeRing(FX, FZ, 4, 4)
+      const waterFloors = countFloor(FX, FZ, 4, 4)
 
       // (b) Slope inside
-      resetArea(758, 754, 4, 4)
-      writeHeight(corner(759, 755), baseHeights[corner(758, 754)] + 1)
-      closeRing(758, 754, 4, 4)
-      const slopeFloors = countFloor(758, 754, 4, 4)
+      resetArea(FX, FZ, 4, 4)
+      writeHeight(corner(FX + 1, FZ + 1), baseHeights[corner(FX, FZ)] + 1)
+      closeRing(FX, FZ, 4, 4)
+      const slopeFloors = countFloor(FX, FZ, 4, 4)
 
       // (c) Tree standing inside: tree stays AND no floor
-      resetArea(758, 754, 4, 4)
-      setCell(cell(759, 755), addItem(0, TREE))
-      closeRing(758, 754, 4, 4)
-      const treeFloors = countFloor(758, 754, 4, 4)
-      const treeKept = Math.floor(valueNow(cell(759, 755)) / 8) === TREE
+      resetArea(FX, FZ, 4, 4)
+      setCell(cell(FX + 1, FZ + 1), addItem(0, TREE))
+      closeRing(FX, FZ, 4, 4)
+      const treeFloors = countFloor(FX, FZ, 4, 4)
+      const treeKept = Math.floor(valueNow(cell(FX + 1, FZ + 1)) / 8) === TREE
 
       // (d) Ring wider or deeper than 16 (17x4 and 4x17)
-      resetArea(750, 754, 17, 4)
-      closeRing(750, 754, 17, 4)
-      const wideFloors = countFloor(750, 754, 17, 4)
+      resetArea(FX - 8, FZ, 17, 4)
+      closeRing(FX - 8, FZ, 17, 4)
+      const wideFloors = countFloor(FX - 8, FZ, 17, 4)
 
       resetArea(710, 708, 4, 17)
       closeRing(710, 708, 4, 17)
@@ -1389,23 +1410,29 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
       const cornerFloorBridgeFloors = countFloor(711, 711, 5, 5)
 
       // (e) Existing bed inside: bed stays AND the other 3 cells get floored!
-      resetArea(758, 754, 4, 4)
-      setCell(cell(759, 755), addItem(0, BED))
-      closeRing(758, 754, 4, 4)
-      const bedKept = partAt(cell(759, 755)) === BED
-      const aroundBedFloors = countFloor(758, 754, 4, 4)
+      resetArea(FX, FZ, 4, 4)
+      setCell(cell(FX + 1, FZ + 1), addItem(0, FLOOR))
+      const bedCluster = roomPlan().byCell.get(cell(FX + 1, FZ + 1))
+      furnPlaceFloorOrWall(bedCluster, 'bed', FX + 1 - bedCluster.minX, FZ + 1 - bedCluster.minZ, 0)
+      closeRing(FX, FZ, 4, 4)
+      const bedKept = Boolean(
+        roomPlan()
+          .byCell.get(cell(FX + 1, FZ + 1))
+          ?.thingsByCell.has(cell(FX + 1, FZ + 1)),
+      )
+      const aroundBedFloors = countFloor(FX, FZ, 4, 4)
 
       // (f) Full map (4096 cap): only 2 slots free for 4 interior cells -> lays 0 floor (no partial floor!).
-      resetArea(758, 754, 4, 4)
+      resetArea(FX, FZ, 4, 4)
       // Fill distant dummy road cells until draft.size === MAX_CELLS - 3 (1 for closeCell, leaving only 2 free < 4).
       for (let z = 0; z < 4; z++) {
         for (let x = 0; x < 4; x++) {
           const edge = x === 0 || z === 0 || x === 3 || z === 3
-          if (edge && !(z === 3 && x === 1)) setCell(cell(758 + x, 754 + z), addItem(0, WALL))
+          if (edge && !(z === 3 && x === 1)) setCell(cell(FX + x, FZ + z), addItem(0, WALL))
         }
       }
       // Make interior cells untouched (delete from draft so adding FLOOR needs 4 new draft slots).
-      for (let z = 1; z <= 2; z++) for (let x = 1; x <= 2; x++) draft.delete(cell(758 + x, 754 + z))
+      for (let z = 1; z <= 2; z++) for (let x = 1; x <= 2; x++) draft.delete(cell(FX + x, FZ + z))
       let fillX = 10
       let fillZ = 10
       while ((ROOM_MEASURES ? savingChangedCellCount() : draft.size) < MAX_CELLS - 3) {
@@ -1417,10 +1444,10 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
           fillZ++
         }
       }
-      const closeCell = cell(759, 757)
+      const closeCell = cell(FX + 1, FZ + 3)
       beginStroke({ offsetX: 0, offsetY: 0, pointerId: 4, timeStamp: performance.now() }, closeCell)
       endStroke({ pointerId: 4, type: 'pointerup', timeStamp: performance.now() })
-      const fullMapFloors = countFloor(758, 754, 4, 4)
+      const fullMapFloors = countFloor(FX, FZ, 4, 4)
 
       // (g) Ring around a pre-existing floorless 3x3 ring (712..714 inside 710..716):
       // outer moat gets 16 floor cells; inner courtyard (713, 713) stays unfloored.
@@ -1471,7 +1498,7 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
       tallFloors: 0,
       cornerFloorBridgeFloors: 0,
       bedKept: true,
-      aroundBedFloors: 3,
+      aroundBedFloors: 4,
       fullMapFloors: 0,
       ringInRingMoat: 16,
       ringInRingInner: 0,
@@ -1790,9 +1817,9 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
     const offFloors = await pageOff.evaluate(() => {
       for (const i of draft.keys()) setCell(i)
       for (const j of raised.keys()) writeHeight(j)
-      const level = baseHeights[corner(758, 754)]
-      for (let z = 753; z <= 759; z++) {
-        for (let x = 757; x <= 763; x++) {
+      const level = baseHeights[corner(FX, FZ)]
+      for (let z = FZ - 1; z <= FZ + 5; z++) {
+        for (let x = FX - 1; x <= FX + 5; x++) {
           writeHeight(corner(x, z), level)
           setCell(cell(x, z), 0)
         }
@@ -1801,13 +1828,13 @@ test.describe('owner decision: closed ring of walls gets its floor', () => {
       for (let z = 0; z < 4; z++) {
         for (let x = 0; x < 4; x++) {
           const edge = x === 0 || z === 0 || x === 3 || z === 3
-          if (edge && !(z === 3 && x === 1)) setCell(cell(758 + x, 754 + z), addItem(0, WALL))
+          if (edge && !(z === 3 && x === 1)) setCell(cell(FX + x, FZ + z), addItem(0, WALL))
         }
       }
-      beginStroke({ offsetX: 0, offsetY: 0, pointerId: 5, timeStamp: performance.now() }, cell(759, 757))
+      beginStroke({ offsetX: 0, offsetY: 0, pointerId: 5, timeStamp: performance.now() }, cell(FX + 1, FZ + 3))
       endStroke({ pointerId: 5, type: 'pointerup', timeStamp: performance.now() })
       let f = 0
-      for (let z = 1; z <= 2; z++) for (let x = 1; x <= 2; x++) if (partAt(cell(758 + x, 754 + z)) === FLOOR) f++
+      for (let z = 1; z <= 2; z++) for (let x = 1; x <= 2; x++) if (partAt(cell(FX + x, FZ + z)) === FLOOR) f++
       return f
     })
     expect(offFloors, 'switch off must never auto-floor').toBe(0)

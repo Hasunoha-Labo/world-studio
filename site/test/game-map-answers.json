@@ -1,5 +1,5 @@
 {
-  "commit": "6e2ae2e4925da0ded48e62dd4f9195e1be43cce1",
+  "commit": "29e1dbf444a56f1d1f1c6ae886ebe7a4e6c02880",
   "lands": [
     {
       "id": "small-land",
@@ -1269,6 +1269,1234 @@
       "facing": [0, -1],
       "goods": [],
       "sites": []
+    },
+    {
+      "id": "new-land-town",
+      "seed": 7,
+      "width": 24,
+      "height": 24,
+      "heights": [
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4
+      ],
+      "ground": [
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "footway",
+        "cartway",
+        "footway",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass",
+        "grass"
+      ],
+      "standing": [
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "entrance",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "tree",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "house",
+        "house",
+        "house",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "house",
+        "house",
+        "house",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "house",
+        "house",
+        "house",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "house",
+        "house",
+        "house",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none",
+        "none"
+      ],
+      "start": [12, 16],
+      "facing": [0, -1],
+      "goods": [[12, 15]],
+      "sites": [
+        {
+          "at": [12, 4],
+          "door": [12, 4],
+          "kind": "crypt",
+          "duty": "reach"
+        },
+        {
+          "at": [10, 10],
+          "door": [11, 10],
+          "kind": "town.house",
+          "duty": "tell"
+        },
+        {
+          "at": [20, 20],
+          "door": [20, 20],
+          "kind": "camp",
+          "duty": "stand"
+        }
+      ],
+      "fingerprint": "2c6ffc6d93bcd78d"
+    },
+    {
+      "id": "kept-land",
+      "seed": 303,
+      "fingerprint": "bfebb0b7b7a0798d",
+      "width": 12,
+      "height": 12,
+      "fill": {
+        "height": 4,
+        "ground": "grass",
+        "standing": "none"
+      },
+      "start": [1, 6],
+      "facing": [0, -1],
+      "goods": [[4, 6]],
+      "sites": [
+        {
+          "at": [8, 2],
+          "door": [8, 4],
+          "kind": "camp",
+          "duty": "stand"
+        }
+      ]
     }
   ],
   "cases": [
@@ -1307,6 +2535,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "studio-v2-terrain-only",
         "stripped": {
           "result": {
@@ -1350,6 +2579,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "studio-v3-no-buildings-named",
         "stripped": {
           "result": {
@@ -1390,6 +2620,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "studio-v2-noop-entries",
         "stripped": {
           "result": {
@@ -1444,6 +2675,7 @@
           },
           "stage": "ok"
         },
+        "listed": true,
         "name": "terrain-valid-all-changes",
         "stripped": {
           "result": {
@@ -1489,6 +2721,7 @@
           },
           "stage": "ok"
         },
+        "listed": true,
         "name": "terrain-cut-off-tell",
         "stripped": {
           "result": {
@@ -1578,6 +2811,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "building-v4-single-furnished-look",
         "stripped": {
           "result": {
@@ -1668,6 +2902,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "building-v4-multi-storey-stairs",
         "stripped": {
           "result": {
@@ -1744,6 +2979,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "building-two-separated",
         "stripped": {
           "result": {
@@ -1780,6 +3016,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-too-long",
         "stripped": {
           "result": {
@@ -1815,6 +3052,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-bidi",
         "stripped": {
           "result": {
@@ -1850,6 +3088,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-control",
         "stripped": {
           "result": {
@@ -1885,6 +3124,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "refuse-other-land",
         "stripped": {
           "result": {
@@ -1920,6 +3160,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-height-range",
         "stripped": {
           "result": {
@@ -1955,6 +3196,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "refuse-protected-corner",
         "stripped": {
           "result": {
@@ -1990,6 +3232,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "refuse-protected-cell",
         "stripped": {
           "result": {
@@ -2025,6 +3268,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "refuse-unsupported-stones-on-grass",
         "stripped": {
           "result": {
@@ -2060,6 +3304,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "refuse-unsupported-house-on-slope",
         "stripped": {
           "result": {
@@ -2095,6 +3340,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "refuse-start-blocked",
         "stripped": {
           "result": {
@@ -2130,6 +3376,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "refuse-goods-buried",
         "stripped": {
           "result": {
@@ -2165,6 +3412,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "refuse-place-blocked",
         "stripped": {
           "result": {
@@ -2209,6 +3457,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "refuse-tomb-cut-off",
         "stripped": {
           "result": {
@@ -2260,6 +3509,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-building-oversize-17",
         "stripped": {
           "result": {
@@ -2319,6 +3569,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-building-unknown-piece",
         "stripped": {
           "result": {
@@ -2371,6 +3622,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-building-unknown-mark",
         "stripped": {
           "result": {
@@ -2426,6 +3678,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-building-overhang",
         "stripped": {
           "result": {
@@ -2485,6 +3738,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-building-part-place-solid",
         "stripped": {
           "result": {
@@ -2542,6 +3796,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "planned-building-legacy-mark",
         "stripped": {
           "result": {
@@ -2615,6 +3870,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "planned-building-stair-on-solid",
         "stripped": {
           "result": {
@@ -2710,6 +3966,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "planned-building-touch-side-and-corner",
         "stripped": {
           "result": {
@@ -2747,6 +4004,7 @@
           },
           "stage": "ok"
         },
+        "listed": true,
         "name": "terrain-existing-tree-on-steep-slope",
         "stripped": {
           "result": {
@@ -2783,6 +4041,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "refuse-protected-corner-nw",
         "stripped": {
           "result": {
@@ -2818,6 +4077,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "refuse-protected-corner-ne",
         "stripped": {
           "result": {
@@ -2853,6 +4113,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "refuse-protected-corner-sw",
         "stripped": {
           "result": {
@@ -2888,6 +4149,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "refuse-protected-corner-se",
         "stripped": {
           "result": {
@@ -2919,6 +4181,7 @@
           },
           "stage": "ok"
         },
+        "listed": true,
         "name": "limit-cells-4096-ok",
         "stripped": {
           "result": {
@@ -2950,6 +4213,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "limit-cells-4097-refuse",
         "stripped": {
           "result": {
@@ -2981,6 +4245,7 @@
           },
           "stage": "ok"
         },
+        "listed": true,
         "name": "limit-corners-16384-ok",
         "stripped": {
           "result": {
@@ -3012,6 +4277,7 @@
           },
           "stage": "draw"
         },
+        "listed": true,
         "name": "limit-corners-16385-refuse",
         "stripped": {
           "result": {
@@ -3042,6 +4308,7 @@
           },
           "stage": "ok"
         },
+        "listed": true,
         "name": "limit-bytes-500000-ok",
         "stripped": {
           "result": {
@@ -3072,6 +4339,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "limit-bytes-500001-refuse",
         "stripped": {
           "result": {
@@ -3108,6 +4376,7 @@
           },
           "stage": "ok"
         },
+        "listed": true,
         "name": "name-valid-empty",
         "stripped": {
           "result": {
@@ -3145,6 +4414,7 @@
           },
           "stage": "ok"
         },
+        "listed": true,
         "name": "name-valid-60-emoji",
         "stripped": {
           "result": {
@@ -3181,6 +4451,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-61-emoji",
         "stripped": {
           "result": {
@@ -3216,6 +4487,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-nul",
         "stripped": {
           "result": {
@@ -3251,6 +4523,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-tab",
         "stripped": {
           "result": {
@@ -3286,6 +4559,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-us",
         "stripped": {
           "result": {
@@ -3321,6 +4595,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-del",
         "stripped": {
           "result": {
@@ -3356,6 +4631,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-c1-start",
         "stripped": {
           "result": {
@@ -3391,6 +4667,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-c1-end",
         "stripped": {
           "result": {
@@ -3426,6 +4703,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-alm",
         "stripped": {
           "result": {
@@ -3461,6 +4739,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-lrm",
         "stripped": {
           "result": {
@@ -3496,6 +4775,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-rlm",
         "stripped": {
           "result": {
@@ -3531,6 +4811,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-ls",
         "stripped": {
           "result": {
@@ -3566,6 +4847,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-ps",
         "stripped": {
           "result": {
@@ -3601,6 +4883,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-lre",
         "stripped": {
           "result": {
@@ -3636,6 +4919,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-lri",
         "stripped": {
           "result": {
@@ -3671,6 +4955,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-name-char-pdi",
         "stripped": {
           "result": {
@@ -3740,6 +5025,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-building-multi-err-stair-solid-and-thing-outside",
         "stripped": {
           "result": {
@@ -3809,6 +5095,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-building-multi-err-collision-then-outside",
         "stripped": {
           "result": {
@@ -3880,6 +5167,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-building-multi-err-needs-wall-then-wrong-top",
         "stripped": {
           "result": {
@@ -3935,6 +5223,7 @@
           },
           "stage": "read"
         },
+        "listed": true,
         "name": "refuse-building-multi-err-legacy-mark-and-overhang",
         "stripped": {
           "result": {
@@ -3963,6 +5252,7 @@
       "answer": {
         "buildings": [],
         "full": null,
+        "listed": null,
         "name": "studio-refuse-missing-seed",
         "stripped": null,
         "studio_write": {
@@ -3988,6 +5278,7 @@
       "answer": {
         "buildings": [],
         "full": null,
+        "listed": null,
         "name": "studio-refuse-missing-revision",
         "stripped": null,
         "studio_write": {
@@ -4014,6 +5305,7 @@
       "answer": {
         "buildings": [],
         "full": null,
+        "listed": null,
         "name": "studio-refuse-num-revision",
         "stripped": null,
         "studio_write": {
@@ -4040,6 +5332,7 @@
       "answer": {
         "buildings": [],
         "full": null,
+        "listed": null,
         "name": "studio-refuse-null-revision",
         "stripped": null,
         "studio_write": {
@@ -4049,6 +5342,987 @@
         }
       },
       "studio_parity": true
+    },
+    {
+      "name": "newland-standing-on-cartway-footway",
+      "land_id": "new-land-town",
+      "world": {
+        "version": 4,
+        "seed": 7,
+        "heights": [],
+        "cells": [
+          [11, 6, 7, 0],
+          [13, 14, 7, 4],
+          [12, 18, 6, 1]
+        ],
+        "buildings": []
+      },
+      "title": "新しい町",
+      "author": "みなと",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"新しい町\",\"author\":\"みなと\",\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"heights\":[],\"ground\":[],\"standing\":[[11,6,\"none\"],[13,14,\"fence\"],[12,18,\"tree\"]],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "changed_cells": 3,
+            "changed_corners": 0,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "listed": true,
+        "name": "newland-standing-on-cartway-footway",
+        "stripped": {
+          "result": {
+            "changed_cells": 3,
+            "changed_corners": 0,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "newland-paint-over-cartway-footway",
+      "land_id": "new-land-town",
+      "world": {
+        "version": 4,
+        "seed": 7,
+        "heights": [],
+        "cells": [
+          [12, 18, 5, 0],
+          [13, 18, 1, 0]
+        ],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"heights\":[],\"ground\":[[12,18,\"stone\"],[13,18,\"road\"]],\"standing\":[[12,18,\"none\"],[13,18,\"none\"]],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "changed_cells": 2,
+            "changed_corners": 0,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "listed": true,
+        "name": "newland-paint-over-cartway-footway",
+        "stripped": {
+          "result": {
+            "changed_cells": 2,
+            "changed_corners": 0,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "newland-refuse-paint-cartway",
+      "land_id": "new-land-town",
+      "world": {
+        "version": 4,
+        "seed": 7,
+        "heights": [],
+        "cells": [[4, 4, 6, 0]],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"heights\":[],\"ground\":[[4,4,\"cartway\"]],\"standing\":[[4,4,\"none\"]],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "at": [4, 4],
+            "ok": false,
+            "refused": "invalid"
+          },
+          "stage": "read"
+        },
+        "listed": true,
+        "name": "newland-refuse-paint-cartway",
+        "stripped": {
+          "result": {
+            "at": [4, 4],
+            "ok": false,
+            "refused": "invalid"
+          },
+          "stage": "read"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "newland-refuse-paint-footway",
+      "land_id": "new-land-town",
+      "world": {
+        "version": 4,
+        "seed": 7,
+        "heights": [],
+        "cells": [[5, 5, 7, 0]],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"heights\":[],\"ground\":[[5,5,\"footway\"]],\"standing\":[[5,5,\"none\"]],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "at": [5, 5],
+            "ok": false,
+            "refused": "invalid"
+          },
+          "stage": "read"
+        },
+        "listed": true,
+        "name": "newland-refuse-paint-footway",
+        "stripped": {
+          "result": {
+            "at": [5, 5],
+            "ok": false,
+            "refused": "invalid"
+          },
+          "stage": "read"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "kept-start-under-water",
+      "land_id": "kept-land",
+      "world": {
+        "version": 4,
+        "seed": 303,
+        "heights": [],
+        "cells": [[1, 6, 3, 0]],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":303,\"fingerprint\":\"bfebb0b7b7a0798d\"},\"heights\":[],\"ground\":[[1,6,\"water\"]],\"standing\":[[1,6,\"none\"]],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "at": [1, 6],
+            "ok": false,
+            "refused": "start_blocked"
+          },
+          "stage": "draw"
+        },
+        "listed": true,
+        "name": "kept-start-under-water",
+        "stripped": {
+          "result": {
+            "at": [1, 6],
+            "ok": false,
+            "refused": "start_blocked"
+          },
+          "stage": "draw"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "kept-start-on-stones-over-water",
+      "land_id": "kept-land",
+      "world": {
+        "version": 4,
+        "seed": 303,
+        "heights": [],
+        "cells": [[1, 6, 3, 5]],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":303,\"fingerprint\":\"bfebb0b7b7a0798d\"},\"heights\":[],\"ground\":[[1,6,\"water\"]],\"standing\":[[1,6,\"stones\"]],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "changed_cells": 1,
+            "changed_corners": 0,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "listed": true,
+        "name": "kept-start-on-stones-over-water",
+        "stripped": {
+          "result": {
+            "changed_cells": 1,
+            "changed_corners": 0,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "kept-start-on-a-slope-of-one",
+      "land_id": "kept-land",
+      "world": {
+        "version": 4,
+        "seed": 303,
+        "heights": [[1, 6, 5]],
+        "cells": [],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":303,\"fingerprint\":\"bfebb0b7b7a0798d\"},\"heights\":[[1,6,5]],\"ground\":[],\"standing\":[],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "changed_cells": 0,
+            "changed_corners": 1,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "listed": true,
+        "name": "kept-start-on-a-slope-of-one",
+        "stripped": {
+          "result": {
+            "changed_cells": 0,
+            "changed_corners": 1,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "kept-start-on-a-slope-of-two",
+      "land_id": "kept-land",
+      "world": {
+        "version": 4,
+        "seed": 303,
+        "heights": [[1, 6, 6]],
+        "cells": [],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":303,\"fingerprint\":\"bfebb0b7b7a0798d\"},\"heights\":[[1,6,6]],\"ground\":[],\"standing\":[],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "at": [1, 6],
+            "ok": false,
+            "refused": "start_blocked"
+          },
+          "stage": "draw"
+        },
+        "listed": true,
+        "name": "kept-start-on-a-slope-of-two",
+        "stripped": {
+          "result": {
+            "at": [1, 6],
+            "ok": false,
+            "refused": "start_blocked"
+          },
+          "stage": "draw"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "kept-goods-under-water",
+      "land_id": "kept-land",
+      "world": {
+        "version": 4,
+        "seed": 303,
+        "heights": [],
+        "cells": [[4, 6, 3, 0]],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":303,\"fingerprint\":\"bfebb0b7b7a0798d\"},\"heights\":[],\"ground\":[[4,6,\"water\"]],\"standing\":[[4,6,\"none\"]],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "at": [4, 6],
+            "ok": false,
+            "refused": "goods_buried"
+          },
+          "stage": "draw"
+        },
+        "listed": true,
+        "name": "kept-goods-under-water",
+        "stripped": {
+          "result": {
+            "at": [4, 6],
+            "ok": false,
+            "refused": "goods_buried"
+          },
+          "stage": "draw"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "kept-goods-on-stones-over-water",
+      "land_id": "kept-land",
+      "world": {
+        "version": 4,
+        "seed": 303,
+        "heights": [],
+        "cells": [[4, 6, 3, 5]],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":303,\"fingerprint\":\"bfebb0b7b7a0798d\"},\"heights\":[],\"ground\":[[4,6,\"water\"]],\"standing\":[[4,6,\"stones\"]],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "changed_cells": 1,
+            "changed_corners": 0,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "listed": true,
+        "name": "kept-goods-on-stones-over-water",
+        "stripped": {
+          "result": {
+            "changed_cells": 1,
+            "changed_corners": 0,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "kept-goods-on-a-slope-of-one",
+      "land_id": "kept-land",
+      "world": {
+        "version": 4,
+        "seed": 303,
+        "heights": [[4, 6, 5]],
+        "cells": [],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":303,\"fingerprint\":\"bfebb0b7b7a0798d\"},\"heights\":[[4,6,5]],\"ground\":[],\"standing\":[],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "changed_cells": 0,
+            "changed_corners": 1,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "listed": true,
+        "name": "kept-goods-on-a-slope-of-one",
+        "stripped": {
+          "result": {
+            "changed_cells": 0,
+            "changed_corners": 1,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "kept-goods-on-a-slope-of-two",
+      "land_id": "kept-land",
+      "world": {
+        "version": 4,
+        "seed": 303,
+        "heights": [[4, 6, 6]],
+        "cells": [],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":303,\"fingerprint\":\"bfebb0b7b7a0798d\"},\"heights\":[[4,6,6]],\"ground\":[],\"standing\":[],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "at": [4, 6],
+            "ok": false,
+            "refused": "goods_buried"
+          },
+          "stage": "draw"
+        },
+        "listed": true,
+        "name": "kept-goods-on-a-slope-of-two",
+        "stripped": {
+          "result": {
+            "at": [4, 6],
+            "ok": false,
+            "refused": "goods_buried"
+          },
+          "stage": "draw"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "kept-door-under-water",
+      "land_id": "kept-land",
+      "world": {
+        "version": 4,
+        "seed": 303,
+        "heights": [],
+        "cells": [[8, 4, 3, 0]],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":303,\"fingerprint\":\"bfebb0b7b7a0798d\"},\"heights\":[],\"ground\":[[8,4,\"water\"]],\"standing\":[[8,4,\"none\"]],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "at": [8, 2],
+            "ok": false,
+            "refused": "place_blocked"
+          },
+          "stage": "draw"
+        },
+        "listed": true,
+        "name": "kept-door-under-water",
+        "stripped": {
+          "result": {
+            "at": [8, 2],
+            "ok": false,
+            "refused": "place_blocked"
+          },
+          "stage": "draw"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "kept-door-on-stones-over-water",
+      "land_id": "kept-land",
+      "world": {
+        "version": 4,
+        "seed": 303,
+        "heights": [],
+        "cells": [[8, 4, 3, 5]],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":303,\"fingerprint\":\"bfebb0b7b7a0798d\"},\"heights\":[],\"ground\":[[8,4,\"water\"]],\"standing\":[[8,4,\"stones\"]],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "changed_cells": 1,
+            "changed_corners": 0,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "listed": true,
+        "name": "kept-door-on-stones-over-water",
+        "stripped": {
+          "result": {
+            "changed_cells": 1,
+            "changed_corners": 0,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "kept-door-on-a-slope-of-one",
+      "land_id": "kept-land",
+      "world": {
+        "version": 4,
+        "seed": 303,
+        "heights": [[8, 4, 5]],
+        "cells": [],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":303,\"fingerprint\":\"bfebb0b7b7a0798d\"},\"heights\":[[8,4,5]],\"ground\":[],\"standing\":[],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "changed_cells": 0,
+            "changed_corners": 1,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "listed": true,
+        "name": "kept-door-on-a-slope-of-one",
+        "stripped": {
+          "result": {
+            "changed_cells": 0,
+            "changed_corners": 1,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "kept-door-on-a-slope-of-two",
+      "land_id": "kept-land",
+      "world": {
+        "version": 4,
+        "seed": 303,
+        "heights": [[8, 4, 6]],
+        "cells": [],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":303,\"fingerprint\":\"bfebb0b7b7a0798d\"},\"heights\":[[8,4,6]],\"ground\":[],\"standing\":[],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "at": [8, 2],
+            "ok": false,
+            "refused": "place_blocked"
+          },
+          "stage": "draw"
+        },
+        "listed": true,
+        "name": "kept-door-on-a-slope-of-two",
+        "stripped": {
+          "result": {
+            "at": [8, 2],
+            "ok": false,
+            "refused": "place_blocked"
+          },
+          "stage": "draw"
+        },
+        "studio_write": null
+      }
+    },
+    {
+      "name": "kept-place-under-water-with-its-door-free",
+      "land_id": "kept-land",
+      "world": {
+        "version": 4,
+        "seed": 303,
+        "heights": [],
+        "cells": [[8, 2, 3, 0]],
+        "buildings": []
+      },
+      "title": "",
+      "author": "",
+      "map_text": "{\"format\":\"goccha.map\",\"version\":1,\"title\":\"\",\"author\":\"\",\"land\":{\"seed\":303,\"fingerprint\":\"bfebb0b7b7a0798d\"},\"heights\":[],\"ground\":[[8,2,\"water\"]],\"standing\":[[8,2,\"none\"]],\"buildings\":[]}",
+      "answer": {
+        "buildings": [],
+        "full": {
+          "result": {
+            "changed_cells": 1,
+            "changed_corners": 0,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "listed": true,
+        "name": "kept-place-under-water-with-its-door-free",
+        "stripped": {
+          "result": {
+            "changed_cells": 1,
+            "changed_corners": 0,
+            "cut_off": [],
+            "ok": true
+          },
+          "stage": "ok"
+        },
+        "studio_write": null
+      }
+    }
+  ],
+  "files": [
+    {
+      "name": "only-what-is-needed",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"}}",
+      "answer": {
+        "result": {
+          "changed_cells": 0,
+          "changed_corners": 0,
+          "cut_off": [],
+          "ok": true
+        },
+        "stage": "ok",
+        "listed": true
+      }
+    },
+    {
+      "name": "fence-on-footway",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"standing\":[[13,14,\"fence\"]]}",
+      "answer": {
+        "result": {
+          "changed_cells": 1,
+          "changed_corners": 0,
+          "cut_off": [],
+          "ok": true
+        },
+        "stage": "ok",
+        "listed": true
+      }
+    },
+    {
+      "name": "tree-felled-on-footway",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"standing\":[[11,6,\"none\"]]}",
+      "answer": {
+        "result": {
+          "changed_cells": 1,
+          "changed_corners": 0,
+          "cut_off": [],
+          "ok": true
+        },
+        "stage": "ok",
+        "listed": true
+      }
+    },
+    {
+      "name": "own-tree-stays-on-a-steep-slope-with-new-ground",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"heights\":[[11,6,6],[11,7,6]],\"ground\":[[11,6,\"dirt\"]]}",
+      "answer": {
+        "result": {
+          "changed_cells": 1,
+          "changed_corners": 2,
+          "cut_off": [],
+          "ok": true
+        },
+        "stage": "ok",
+        "listed": true
+      }
+    },
+    {
+      "name": "new-tree-on-a-steep-slope",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"heights\":[[5,6,6],[5,7,6]],\"standing\":[[5,6,\"tree\"]]}",
+      "answer": {
+        "result": {
+          "at": [5, 6],
+          "ok": false,
+          "refused": "unsupported"
+        },
+        "stage": "draw",
+        "listed": true
+      }
+    },
+    {
+      "name": "says-what-is-there-already",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"ground\":[[4,4,\"grass\"]],\"standing\":[[4,4,\"none\"]],\"heights\":[[4,4,4]]}",
+      "answer": {
+        "result": {
+          "changed_cells": 0,
+          "changed_corners": 0,
+          "cut_off": [],
+          "ok": true
+        },
+        "stage": "ok",
+        "listed": true
+      }
+    },
+    {
+      "name": "painted-cartway",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"ground\":[[4,4,\"cartway\"]]}",
+      "answer": {
+        "result": {
+          "at": [4, 4],
+          "ok": false,
+          "refused": "invalid"
+        },
+        "stage": "read",
+        "listed": true
+      }
+    },
+    {
+      "name": "painted-footway",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"ground\":[[4,4,\"footway\"]]}",
+      "answer": {
+        "result": {
+          "at": [4, 4],
+          "ok": false,
+          "refused": "invalid"
+        },
+        "stage": "read",
+        "listed": true
+      }
+    },
+    {
+      "name": "painted-rock",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"ground\":[[4,4,\"rock\"]]}",
+      "answer": {
+        "result": {
+          "at": [4, 4],
+          "ok": false,
+          "refused": "invalid"
+        },
+        "stage": "read",
+        "listed": true
+      }
+    },
+    {
+      "name": "placed-entrance",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"standing\":[[4,4,\"entrance\"]]}",
+      "answer": {
+        "result": {
+          "at": [4, 4],
+          "ok": false,
+          "refused": "invalid"
+        },
+        "stage": "read",
+        "listed": true
+      }
+    },
+    {
+      "name": "names-ground-twice",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"ground\":[[4,4,\"dirt\"]],\"ground\":[]}",
+      "answer": {
+        "result": {
+          "at": null,
+          "ok": false,
+          "refused": "unreadable"
+        },
+        "stage": "read",
+        "listed": true
+      }
+    },
+    {
+      "name": "title-of-field-names",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"title\":\"\\\"ground\\\": と \\\"land\\\":\",\"author\":\"title\"}",
+      "answer": {
+        "result": {
+          "changed_cells": 0,
+          "changed_corners": 0,
+          "cut_off": [],
+          "ok": true
+        },
+        "stage": "ok",
+        "listed": true
+      }
+    },
+    {
+      "name": "unknown-field",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"camera\":[1,2,3,4,5]}",
+      "answer": {
+        "result": {
+          "at": null,
+          "ok": false,
+          "refused": "unreadable"
+        },
+        "stage": "read",
+        "listed": true
+      }
+    },
+    {
+      "name": "unknown-field-of-the-land",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\",\"revision\":\"x\"}}",
+      "answer": {
+        "result": {
+          "at": null,
+          "ok": false,
+          "refused": "unreadable"
+        },
+        "stage": "read",
+        "listed": true
+      }
+    },
+    {
+      "name": "one-cell-twice",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"ground\":[[4,4,\"dirt\"],[4,4,\"road\"]]}",
+      "answer": {
+        "result": {
+          "at": [4, 4],
+          "ok": false,
+          "refused": "invalid"
+        },
+        "stage": "read",
+        "listed": true
+      }
+    },
+    {
+      "name": "outside",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"ground\":[[24,4,\"dirt\"]]}",
+      "answer": {
+        "result": {
+          "at": [24, 4],
+          "ok": false,
+          "refused": "invalid"
+        },
+        "stage": "draw",
+        "listed": true
+      }
+    },
+    {
+      "name": "house-of-the-town",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"ground\":[[8,8,\"dirt\"]]}",
+      "answer": {
+        "result": {
+          "at": [8, 8],
+          "ok": false,
+          "refused": "protected"
+        },
+        "stage": "draw",
+        "listed": true
+      }
+    },
+    {
+      "name": "too-high",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"heights\":[[4,4,21]]}",
+      "answer": {
+        "result": {
+          "at": [4, 4],
+          "ok": false,
+          "refused": "height"
+        },
+        "stage": "read",
+        "listed": true
+      }
+    },
+    {
+      "name": "with-a-building",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"buildings\":[{\"at\":[2,2],\"use\":\"house\",\"storeys\":[{\"rows\":[\"###\",\"#d#\"]}]}]}",
+      "answer": {
+        "result": {
+          "at": null,
+          "ok": false,
+          "refused": "not_yet"
+        },
+        "stage": "read",
+        "listed": true
+      }
+    },
+    {
+      "name": "title-that-turns-the-line",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"},\"title\":\"a‮b\"}",
+      "answer": {
+        "result": {
+          "at": null,
+          "ok": false,
+          "refused": "name"
+        },
+        "stage": "read",
+        "listed": true
+      }
+    },
+    {
+      "name": "version-2",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":2,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d\"}}",
+      "answer": {
+        "result": {
+          "at": null,
+          "ok": false,
+          "refused": "version"
+        },
+        "stage": "read",
+        "listed": true
+      }
+    },
+    {
+      "name": "cut-short",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.map\",\"version\":1,\"land\":{\"seed\":7,\"fingerprint\":\"2c6ffc6d93bcd78d",
+      "answer": {
+        "result": {
+          "at": null,
+          "ok": false,
+          "refused": "unreadable"
+        },
+        "stage": "read",
+        "listed": true
+      }
+    },
+    {
+      "name": "kept-by-the-studio",
+      "land_id": "new-land-town",
+      "text": "{\"format\":\"goccha.studio\",\"version\":3,\"seed\":7,\"revision\":\"f51bce\",\"heights\":[],\"cells\":[[4,4,2,0]],\"camera\":[4,4,30,0,1]}",
+      "answer": {
+        "result": {
+          "at": null,
+          "ok": false,
+          "refused": "unreadable"
+        },
+        "stage": "read",
+        "listed": false
+      }
+    },
+    {
+      "name": "kept-by-the-studio-without-its-format",
+      "land_id": "new-land-town",
+      "text": "{\"version\":3,\"seed\":7,\"revision\":\"f51bce\",\"heights\":[],\"cells\":[[4,4,2,0]],\"camera\":[4,4,30,0,1]}",
+      "answer": {
+        "result": {
+          "at": null,
+          "ok": false,
+          "refused": "other_land"
+        },
+        "stage": "read",
+        "listed": true
+      }
     }
   ]
 }

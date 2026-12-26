@@ -52,7 +52,7 @@ const BARRIER_LETTERS = ['.', 'd', 'w', '#']
 const STRICT_MARKS = new Set(['_', '.', '#', 'w', 'd'])
 const OLD_ROOM_MARKS = new Set(['.', 'b', 'c', 't', 'f', 'r'])
 
-const WALL_THICKNESS_IN = 0.125
+export const WALL_THICKNESS_IN = 0.125
 const DEFAULT_STOREY_CLEAR = 1.125
 const COLLISION_EPS = 1e-4
 const MAX_I32 = 2147483647
@@ -77,11 +77,12 @@ const onlyAllowedKeys = (obj, allowed) => Object.keys(obj).every((k) => allowed.
 const facingIndex = (facing) => (typeof facing === 'string' ? BUILDING_FACINGS.indexOf(facing) : -1)
 const turnSideCW = (sideIdx, cwTurns) => (((sideIdx - cwTurns) % 4) + 4) % 4
 
-function turnVecCCW(vec, facingIdx) {
+export function turnVecCCW(vec, facingIdx) {
   const [x, z] = vec
-  if (facingIdx === 0) return [x, z]
-  if (facingIdx === 1) return [z, -x]
-  if (facingIdx === 2) return [-x, -z]
+  const k = ((facingIdx % 4) + 4) % 4
+  if (k === 0) return [x, z]
+  if (k === 1) return [z, -x]
+  if (k === 2) return [-x, -z]
   return [-z, x]
 }
 
@@ -499,17 +500,19 @@ export function pieceCells(pieceRow, at, facing) {
   })
 }
 
-function standOrigin(pieceRow, at, fIdx, storeyClear) {
-  const [dx, dz] = FACING_STEPS[fIdx]
+export function standOrigin(pieceRow, at, facing, storeyClear = DEFAULT_STOREY_CLEAR) {
+  const fIdx = typeof facing === 'number' ? facing : facingIndex(facing)
+  const [dx, dz] = FACING_STEPS[fIdx >= 0 ? fIdx : 0]
   const back = pieceRow.mount === 'wall' ? 0.5 - WALL_THICKNESS_IN : 0
   return [at[0] + 0.5 - dx * back, pieceRow.mount === 'ceiling' ? storeyClear : 0, at[1] + 0.5 - dz * back]
 }
 
-function boxAtPoint(pieceRow, origin, fIdx) {
+export function boxAtPoint(pieceRow, origin, facing) {
+  const fIdx = typeof facing === 'number' ? facing : facingIndex(facing)
   const low = pieceRow.box.min
   const high = pieceRow.box.max
-  const a = turnVecCCW([low[0], low[2]], fIdx)
-  const b = turnVecCCW([high[0], high[2]], fIdx)
+  const a = turnVecCCW([low[0], low[2]], fIdx >= 0 ? fIdx : 0)
+  const b = turnVecCCW([high[0], high[2]], fIdx >= 0 ? fIdx : 0)
   return [
     origin[0] + Math.min(a[0], b[0]),
     origin[1] + low[1],
@@ -525,12 +528,13 @@ export function thingBox(pieceRow, at, facing, storeyClear = DEFAULT_STOREY_CLEA
   return boxAtPoint(pieceRow, standOrigin(pieceRow, at, fIdx, storeyClear), fIdx)
 }
 
-function smallOrigin(belowRow, belowAt, belowFIdx, smallTop, storeyClear) {
+export function smallOrigin(belowRow, belowAt, belowFacing, smallTop, storeyClear = DEFAULT_STOREY_CLEAR) {
+  const belowFIdx = typeof belowFacing === 'number' ? belowFacing : facingIndex(belowFacing)
   const topSpec = belowRow.tops[smallTop]
   const base = standOrigin(belowRow, belowAt, belowFIdx, storeyClear)
   const [u, v] = turnVecCCW(
     [(topSpec.rect[0] + topSpec.rect[2]) / 2, (topSpec.rect[1] + topSpec.rect[3]) / 2],
-    belowFIdx,
+    belowFIdx >= 0 ? belowFIdx : 0,
   )
   return [base[0] + u, base[1] + topSpec.height, base[2] + v]
 }
@@ -1316,12 +1320,8 @@ export function validTurns(building, catalog) {
 
 // ---- 5. Reachability --------------------------------------------------------------------------
 
-export function goalMatchesPiece(goal, pieceId, catalog) {
-  const { pieces } = requireCatalog(catalog)
-  if (typeof goal !== 'string' || typeof pieceId !== 'string') return false
-  if (goal === pieceId) return true
-  if (goal === 'fire') return pieces.get(pieceId)?.kind === 'fire'
-  return false
+export function goalMatchesPiece(goal, pieceId) {
+  return typeof goal === 'string' && typeof pieceId === 'string' && goal === pieceId
 }
 
 export function reachBuilding(building, catalog) {
@@ -1394,12 +1394,13 @@ export function reachBuilding(building, catalog) {
     if (reachable) {
       reachedThings.push(tIdx)
       reachedPieces.add(thing.piece)
+      for (const sm of Array.isArray(thing.on) ? thing.on : []) reachedPieces.add(sm.piece)
     }
   }
 
   const goalReached = (goal) => {
     for (const pid of reachedPieces) {
-      if (goalMatchesPiece(goal, pid, catalog)) return true
+      if (goalMatchesPiece(goal, pid)) return true
     }
     return false
   }

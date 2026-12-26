@@ -1,0 +1,10 @@
+{
+  "about": "Which pieces of the game's furniture list the studio offers (design 3-5: 183 yes, 48 no). Rules over the list's own fields first; `allow` keeps harmless pieces inside `needs_room`; `judged` names what a person looked at and left out, with the reason.",
+  "built_in": ["stair", "rail", "deck"],
+  "no_mount": ["recess"],
+  "needs_room": ["sacred"],
+  "allow": ["pedestal", "broken_pillar", "rubble", "stone_block", "stone_chip", "stone_flake", "rune_circle"],
+  "judged": {
+    "card_table": "賭け事を思わせる（札と硬貨の卓）"
+  }
+}

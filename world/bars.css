@@ -635,7 +635,8 @@ main:not(.playing) :is(#playHead, #playGoals),
     grid-column: 1 / 3;
     grid-row: 4;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: 4px;
     pointer-events: auto;
   }
@@ -783,6 +784,7 @@ main:not(.playing) :is(#playHead, #playGoals),
     grid-column: 1;
     grid-row: 1 / -1;
     align-self: end;
+    grid-auto-flow: row;
     grid-template-columns: 1fr;
   }
   .editing #stampBar button {
@@ -820,6 +822,9 @@ main:not(.playing) :is(#playHead, #playGoals),
 #instruction span {
   display: inline-block;
 }
+#instruction {
+  text-wrap: balance;
+}
 /* With a finger, the edge of the screen shows that something is in the hand. */
 @media (any-pointer: coarse) {
   .editing.armed #bars::before {
@@ -837,6 +842,9 @@ main:not(.playing) :is(#playHead, #playGoals),
   #project button {
     min-width: 44px;
     min-height: 44px;
+  }
+  #project summary {
+    padding: 12px 0;
   }
 }
 

@@ -452,7 +452,7 @@ function formView(v) {
         if (enterKey(e)) e.target.blur()
       },
     })
-  const useList = ROOM_MEASURES ? SAVING_USES : USES
+  const useList = ROOM_MEASURES ? savingUses() : USES
   const uses = el(
     'select',
     {
@@ -497,7 +497,7 @@ function formView(v) {
             el(
               'button',
               { 'aria-pressed': String(v.goals.includes(g)), onclick: () => toggle(g) },
-              ROOM_MEASURES ? savingGoalIcon(g) : partIconOf(legend[g]),
+              ROOM_MEASURES ? furnGoalIcon(g) : partIconOf(legend[g]),
               goalWord(g),
               v.found.has(g) ? null : el('small', { text: 'まだ行けない' }),
             ),
@@ -666,17 +666,25 @@ async function readWorkFile(e) {
     else if (more.message) aside(more.message)
   }
   let parsed = {}
+  let oldLand = false
   try {
     // A work is about 1 KB; anything much larger is some other file.
     if (file.size > 100000) throw Error()
     const raw = JSON.parse(await file.text())
-    parsed = ROOM_MEASURES ? savingReadWork(raw) : parseWork(raw)
+    if (isOtherLand(raw)) {
+      oldLand = true
+      parsed = { error: 'other_land' }
+    } else {
+      parsed = ROOM_MEASURES ? savingReadWork(raw) : parseWork(raw)
+    }
   } catch {
     parsed = { error: 'shape' }
   }
   if (parsed.error) {
     show('list', {
-      message: 'このファイルは作品として読めませんでした。「ファイルに保存」で作ったファイルをえらんでね。',
+      message: oldLand
+        ? '別の地図でつくったファイルなので、ここでは読めません。'
+        : 'このファイルは作品として読めませんでした。「ファイルに保存」で作ったファイルをえらんでね。',
     })
     return
   }

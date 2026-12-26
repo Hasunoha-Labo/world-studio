@@ -43,7 +43,7 @@ function stageCost(left, top, size, limit) {
   for (let z = top - 1; z <= top + size; z++)
     for (let x = left - 1; x <= left + size; x++) {
       const i = cell(x, z)
-      if (locked(i)) return Infinity
+      if (locked(i) || walkProtected.has(i)) return Infinity
       cost += Number(baseCells[i] !== 0) + trees[i] + 2 * Number(draft.has(i) || (ROOM_MEASURES && hasBuildingCell(i)))
       low = min(low, baseHeights[corner(x, z)])
       high = max(high, baseHeights[corner(x, z)])
@@ -239,7 +239,7 @@ function drawGoals() {
     const chip = document.createElement('span')
     const found = !playing.left.includes(g)
     chip.className = found ? 'found' : ''
-    chip.append(ROOM_MEASURES ? savingGoalIcon(g) : partIconOf(legend[g]), goalWord(g) + (found ? ' ✓' : ''))
+    chip.append(ROOM_MEASURES ? furnGoalIcon(g) : partIconOf(legend[g]), goalWord(g) + (found ? ' ✓' : ''))
     return chip
   })
   $('playGoals').replaceChildren(...chips)

@@ -3,9 +3,10 @@
 No arguments: the three single-file pages the exhibit machine opens from disk (ROOM_MEASURES off).
 --room: the three single-file pages with ROOM_MEASURES on (world/Goccha-Room-*.html, never published).
 --web: site/dist/ for the Worker (index.html, content-addressed scripts, _headers; always ROOM_MEASURES off).
-The terrain record itself comes from survey.py, which needs a goccha-v2 checkout.
+The terrain record itself comes from land.py, which reads goccha-v2.
 """
 
+import gzip
 import json
 import re
 import shutil
@@ -25,10 +26,12 @@ SCRIPTS = [
     "terrain",
     "trace",
     "sandbox",
+    "town",
     "building",
     "eraser",
     "aim",
     "studio",
+    "world-file",
     "studio-play",
     "studio-shelf",
     "studio-ui",
@@ -40,26 +43,28 @@ SCRIPTS = [
 ]
 
 
+def strip_esm(path):
+    raw = path.read_text()
+    body = re.sub(r"^import\s+[^\n]+\n", "", raw, flags=re.M)
+    body = re.sub(r"^export ", "", body, flags=re.M)
+    assert "export" not in re.sub(r"//.*", "", body), (
+        f"{path.name}: only top-level `export` declarations can be inlined"
+    )
+    return body
+
+
 def inline_building_shared():
     """Inline shared/exterior.mjs, shared/building.mjs, and kit catalog metadata inside an IIFE."""
-
-    def strip_esm(path):
-        raw = path.read_text()
-        body = re.sub(r"^import\s+[^\n]+\n", "", raw, flags=re.M)
-        body = re.sub(r"^export ", "", body, flags=re.M)
-        assert "export" not in re.sub(r"//.*", "", body), (
-            f"{path.name}: only top-level `export` declarations can be inlined"
-        )
-        return body
-
     ext_body = strip_esm(here / "shared/exterior.mjs")
     bld_body = strip_esm(here / "shared/building.mjs")
     furn_cat = json.loads((here / "kit/furniture.json").read_text())["catalog"]
     ext_cat = json.loads((here / "kit/exterior.json").read_text())["catalog"]
+    offer_data = json.loads((here / "offer.json").read_text())
     catalog_json = json.dumps({"furniture": furn_cat, "exterior": ext_cat}, separators=(",", ":"), ensure_ascii=False)
+    offer_json = json.dumps(offer_data, separators=(",", ":"), ensure_ascii=False)
     exports = (
         "readWalls,readStoreysWalls,MAX_BUILDING_SIDE,MAX_BUILDING_STOREYS,WORK_BODY_BYTES,"
-        "BUILDING_FACINGS,BUILDING_USES,pieceCells,thingBox,"
+        "WALL_THICKNESS_IN,BUILDING_FACINGS,BUILDING_USES,turnVecCCW,pieceCells,standOrigin,smallOrigin,boxAtPoint,thingBox,"
         "placeRefusal,checkBuilding,afterChange,turnBuilding,validTurns,goalMatchesPiece,reachBuilding,"
         "buildingMaxSide,buildingRequestBytes,exteriorRefusals"
     )
@@ -70,8 +75,41 @@ def inline_building_shared():
         f"return {{{exports}}};\n"
         "})();\n"
         f"const BuildingCatalog={catalog_json};\n"
+        f"const FurnitureOffer={offer_json};\n"
         f"const {{{exports}}}=BuildingShared;\n"
     )
+
+
+def inline_game_map_shared(room_measures):
+    """Inline shared/game-map.mjs inside an IIFE for both shipped and ROOM_MEASURES builds."""
+    body = strip_esm(here / "shared/game-map.mjs")
+    stubs = (
+        ""
+        if room_measures
+        else (
+            "const checkBuilding=()=>({ok:false,refused:'not_yet'});\n"
+            "const readStoreysWalls=()=>({ok:false,refused:'not_yet'});\n"
+        )
+    )
+    exports = (
+        "MAX_MAP_BYTES,MAX_MAP_NAME,"
+        "THING_STANDING,nameRefusals,checkMapName,cleanMapName,wrapLand,tooSteep,stands,cellRefusal,worldRefusal,toGameMap,fromGameMap"
+    )
+    return (
+        "const GameMapShared=(()=>{\n"
+        f"{stubs}"
+        f"{body}\n"
+        f"return {{{exports}}};\n"
+        "})();\n"
+        f"const {{{exports}}}=GameMapShared;\n"
+    )
+
+
+def furniture_kit_gz():
+    """Gzipped JSON of world/kit/furniture.json['pieces'], loaded after first paint."""
+    pieces = json.loads((here / "kit/furniture.json").read_text())["pieces"]
+    raw = json.dumps(pieces, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return gzip.compress(raw, compresslevel=9, mtime=0)
 
 
 def source(room_measures=ROOM_MEASURES):
@@ -81,24 +119,33 @@ def source(room_measures=ROOM_MEASURES):
         return "\n".join((here / (name + "." + kind)).read_text() for name in names)
 
     page = (here / "page.html").read_text()
-    page = page.replace("__CSS__", join("css", STYLES)).replace("__HTML__", join("html", DIALOGS))
+    styles = [*STYLES, "furniture"] if room_measures else STYLES
+    page = page.replace("__CSS__", join("css", styles)).replace("__HTML__", join("html", DIALOGS))
     shared = re.sub(r"^export ", "", (here / "shared/work.mjs").read_text(), flags=re.M)
     assert "export" not in re.sub(r"//.*", "", shared), "work.mjs: only top-level `export` declarations can be inlined"
-    scripts = [*SCRIPTS[:5], "room", "buildings", "saving", *SCRIPTS[5:]] if room_measures else SCRIPTS
+    scripts = (
+        [*SCRIPTS[:6], "room", "kit", "buildings", "saving", "furniture", *SCRIPTS[6:]] if room_measures else SCRIPTS
+    )
     parts = [(here / "viewer.js").read_text(), shared]
     if room_measures:
         parts.append(inline_building_shared())
+    parts.append(inline_game_map_shared(room_measures))
     parts.append(join("js", scripts))
     return page, "\n".join(parts)
 
 
-def prelude(view, data, room_measures=ROOM_MEASURES):
+def prelude(view, data, room_measures=ROOM_MEASURES, kit_files=None):
     flag = "true" if room_measures else "false"
-    return f"'use strict';\nconst ROOM_MEASURES={flag};\nconst startView={view};\nconst data={data};\n"
+    kits = f"const kitFiles={json.dumps(kit_files or {})};\n" if room_measures else ""
+    return f"'use strict';\nconst ROOM_MEASURES={flag};\n{kits}const startView={view};\nconst data={data};\n"
 
 
 def local(page, script, data, room_measures=ROOM_MEASURES):
     prefix = "Goccha-Room-" if room_measures else "Goccha-"
+    if room_measures:
+        held = f'<script type="application/octet-stream" id="kit-furniture">{b64encode(furniture_kit_gz()).decode()}</script>'
+        page = page.replace("</main><script>", "</main>" + held + "<script>")
+        assert held in page
     for view, name in [("3d", "3D"), ("sandbox", "Sandbox"), ("build", "Build")]:
         (here / (prefix + name + ".html")).write_text(
             page.replace("__SCRIPT__", prelude(json.dumps(view), data, room_measures) + script)
@@ -113,11 +160,11 @@ def web(page, script, data):
     out = here.parent / "site/dist"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    revision = json.loads(data)["revision"]
     head, tail = page.split("<script>\n__SCRIPT__</script>")
     script = prelude("new URLSearchParams(location.search).get('v')||''", "self.gocchaWorld", False) + script
     app = "app-" + sha256(script.encode()).hexdigest()[:16] + ".js"
-    world = "world-" + revision + ".js"
+    # By its content, not by the land: the houses may look otherwise on the same land, and browsers keep it a year.
+    world = "world-" + sha256(data.encode()).hexdigest()[:16] + ".js"
     (out / app).write_text(script)
     (out / world).write_text("self.gocchaWorld=" + data)
     style = re.search(r"<style>(.*?)</style>", head, re.S).group(1)

@@ -31,9 +31,30 @@ function lookAt(x, z, u, v) {
 }
 // The list of ways to look lies over a part of the scene. A building that was wholly in view when it
 // was opened stays so while the view is turned, until the visitor moves the view elsewhere.
-// Opened and closed again, the list leaves the view as it was.
+// Opened and closed again, the list leaves the view as it was, also when the scene had another size between.
 let watching = false,
-  fromView = null // { before, after }: the view when the list was opened, and beside it
+  fromView = null // what viewsNow gave last, while the list is open
+const viewsNow = (before, moved = false) => ({
+  before, // the view without the list, and beside it
+  after: { ...camera },
+  ...middlesNow(),
+  size: [width, height],
+  moved, // whether the visitor has moved the view since the list was opened
+})
+// The middle of what can be seen of the scene without that list, and beside it.
+function middlesNow() {
+  const now = middle()
+  sheet = ''
+  const was = middle()
+  sheet = 'view'
+  return { was, now }
+}
+// What a press or a new sentence did to the bars since. After a change of size it is too late: besideList needs
+// what was there before.
+function noteMiddles() {
+  if (sheet === 'view' && fromView.size[0] === width && fromView.size[1] === height)
+    Object.assign(fromView, middlesNow())
+}
 function watchBuilding() {
   const lot = editing && !playing && !subject ? nearbyFootprint() : new Set()
   watching = lot.size > 0 && inView(boxOf(lot))
@@ -46,6 +67,7 @@ function watchBuilding() {
 const sameView = (a, b) => Object.keys(a).every((key) => a[key] === b[key])
 function openSheet(name) {
   if (name === sheet) return
+  if (ROOM_MEASURES && building && name !== 'tools') furnCloseSheet(true)
   const looks = name === 'view' || sheet === 'view',
     was = middle(),
     [x, z, u, v] = grip(...was)
@@ -61,14 +83,48 @@ function openSheet(name) {
     const now = middle()
     lookAt(x, z, u + now[0] - was[0], v + now[1] - was[1])
   }
-  if (name === 'view') fromView = { before, after: { ...camera } }
+  if (name === 'view') fromView = viewsNow(before)
   else if (fromView) {
-    if (sameView(fromView.after, before)) Object.assign(camera, fromView.before)
+    if (!fromView.moved && sameView(fromView.after, before)) Object.assign(camera, fromView.before)
     fromView = null
     if (watching) subject = null
     watching = false
   }
+  if (ROOM_MEASURES && building && name === 'tools') furnOpenSheet()
   request()
+}
+// The scene has another size: `change` fits the view to it. While that list is open, it is the view without the
+// list that goes through the change, as if the list were not there, and the view beside it is found from it again.
+function besideList(change) {
+  if (sheet !== 'view') {
+    change()
+    return
+  }
+  const whole = watching && subject
+  let { before, moved } = fromView
+  if (!sameView(fromView.after, camera)) {
+    // The view the visitor chose, without the list: as closing it would have left it, in the size it had.
+    const { was, now } = fromView
+    ;[width, height] = fromView.size
+    aspect = width / height
+    const [x, z, u, v] = grip(...now)
+    anchor(x, z, u + was[0] - now[0], v + was[1] - now[1])
+    measure()
+    before = { ...camera }
+    moved = true
+  }
+  Object.assign(camera, before)
+  if (whole) subject = null
+  sheet = ''
+  change()
+  const was = middle(),
+    [x, z, u, v] = grip(...was)
+  before = { ...camera }
+  sheet = 'view'
+  if (whole) subject = whole
+  const now = middle()
+  lookAt(x, z, u + now[0] - was[0], v + now[1] - was[1])
+  fromView = viewsNow(before, moved)
 }
 // The tools and the menu are for one choice, and close with it. The way to look round stays: whoever
 // turns the view with one thumb goes on building beside it.
@@ -154,18 +210,29 @@ function drawDock() {
   }
   main.classList.toggle('canNudge', canNudge())
   if (canNudge()) turnArrows()
+  if (ROOM_MEASURES) furnDrawDock()
   $('sum').textContent = $('count').textContent
 }
 // Turning, tilting, moving and coming nearer, each by one press.
 function wireDock() {
-  $('look').onclick = lookRound
-  $('held').onclick = () => takeUp(lastTool)
+  $('look').onclick = () => {
+    if (ROOM_MEASURES && building) {
+      furnLookRound()
+      return
+    }
+    lookRound()
+  }
+  $('held').onclick = () => {
+    if (ROOM_MEASURES && furnPressHeld()) return
+    takeUp(lastTool)
+  }
   $('eraser').onclick = () => {
     closeSheet()
     takeEraser()
   }
   // The empty place of the tool in the hand leads to the tools.
-  $('hand').onclick = (e) => e.target === $('hand') && !lastTool && $('toolsOpen').click()
+  $('hand').onclick = (e) =>
+    e.target === $('hand') && !lastTool && !(ROOM_MEASURES && furn.hand) && $('toolsOpen').click()
   for (const [kind, button] of Object.entries(SHEETS))
     $(button).onclick = () => {
       if (kind === 'tools' && building && (viewMode !== 'plan' || walker)) buildingView('plan')
@@ -191,7 +258,14 @@ function wireDock() {
   $('goLeft').onclick = () => pan(far(), 0)
   $('goRight').onclick = () => pan(-far(), 0)
   $('goMade').onclick = showMade
-  for (const [id, dx, dy] of ARROWS) $(id).onclick = () => nudge(dx, dy)
+  for (const [id, dx, dy] of ARROWS)
+    $(id).onclick = () => {
+      if (ROOM_MEASURES && furnChosenEntry()) {
+        furnNudge(dx, dy)
+        return
+      }
+      nudge(dx, dy)
+    }
 }
 // The cells of the map lie at an angle on the screen. Each arrow is drawn the way it moves a thing.
 const ARROWS = [

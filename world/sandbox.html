@@ -1,9 +1,24 @@
 <dialog id="project" tabindex="-1">
  <form method="dialog"><strong>つくった世界の保存</strong><button aria-label="閉じる">×</button></form>
  <div id="projectBody">
- <p>つくった建物、地面、高さを保存します。ゲームの本編やセーブデータは変わりません。<span id="keeps"></span></p>
- <div class="fileActions"><button id="save">ファイルに保存</button><button id="open">ファイルから読む</button><input id="import" hidden type="file" accept=".json,application/json"/></div>
- <p>読みこんだあとも、「1つもどす」を1回おすと、読みこむ前にもどります。</p>
+ <div id="mapMeta">
+  <label class="field"><span>地図の名前<small id="mapTitleCount"></small></span><input id="mapTitle" type="text" autocomplete="off" placeholder="なくてもいい（60文字まで）"/></label>
+  <label class="field"><span>作者<small id="mapAuthorCount"></small></span><input id="mapAuthor" type="text" autocomplete="off" placeholder="ニックネーム・なくてもいい（60文字まで）"/></label>
+  <p class="mapNote">ゲームにも出ます。本当の名前は書かないでね。</p>
+ </div>
+ <div id="mapRooms" class="mapCallout" hidden>
+  <p>「建物」でつくった家は、まだゲームに入りません。地面や高さ、置いた物は入ります。</p>
+ </div>
+ <div id="mapRefusal" class="mapCallout bad" hidden>
+  <p id="mapRefusalText"></p>
+  <div class="fileActions"><button id="mapShowSpot" hidden>その場所を見る</button></div>
+ </div>
+ <div id="mapNotice" class="mapCallout info" hidden>
+  <p id="mapNoticeText"></p>
+ </div>
+ <div class="fileActions mapSaveRow"><button id="save">ファイルに保存</button><button id="saveStudio" hidden>つづき用に保存</button><button id="open">ファイルから読む</button><input id="import" hidden type="file" accept=".json,application/json"/></div>
+ <p id="mapPlays">ゲームで遊べて、ここでつづきも作れます。</p>
+ <p id="keeps"></p>
  <details><summary>ファイルを使えないとき</summary>
   <p>下の文字をぜんぶコピーして、どこかに取っておいてください。次に来たとき、ここにはりつけると読めます。</p>
   <textarea id="json" aria-label="つくった世界の文字" rows="4" spellcheck="false"></textarea>

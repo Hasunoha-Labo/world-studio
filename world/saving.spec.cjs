@@ -621,7 +621,7 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
       }
 
       // 1) Side-contact + 4-connectivity invariant: no two buildings overlap or touch by a side, each is 4-connected.
-      // 2) Part A read-back invariant: after EVERY step, worldText() -> worldIn() -> savingReadDesign(),
+      // 2) Part A read-back invariant: after EVERY step, worldText() -> worldIn() -> readDesign(),
       //    savingReadSteps() (past & future), and storedWorks() ALL succeed and give the exact same state.
       const checkEveryStep = (seq, step) => {
         const owners = new Map()
@@ -670,8 +670,8 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
         const wt = worldText()
         const parsedWorld = worldIn(wt)
         if (!parsedWorld) return `seq ${seq} step ${step}: worldIn refused page's own worldText()`
-        const rd = savingReadDesign(parsedWorld.saved.design)
-        if (rd.error) return `seq ${seq} step ${step}: savingReadDesign refused: ${rd.error}`
+        const rd = readDesign(parsedWorld.saved.design)
+        if (rd.error) return `seq ${seq} step ${step}: readDesign refused: ${rd.error}`
         if (JSON.stringify(rd.buildings) !== JSON.stringify(worldBuildings)) {
           return `seq ${seq} step ${step}: buildings read-back mismatch`
         }
@@ -712,7 +712,7 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
       for (let z = oz - 2; z <= oz + 36; z++) {
         for (let x = ox - 2; x <= ox + 36; x++) {
           const j = corner(x, z)
-          if (!protectedCorner(j, new Map())) writeHeight(j, lvl)
+          if (!protectedCorner(j)) writeHeight(j, lvl)
           const ci = cell(x, z)
           if (!locked(ci) && allowed(ci, 0)) setCell(ci, 0)
         }
@@ -731,7 +731,7 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
             title: '仕切り暖炉の宿',
             author: 'みなと',
             note: '',
-            goals: ['fire'],
+            goals: ['hearth'],
             parent: null,
             building: {
               at: [0, 0],
@@ -753,7 +753,7 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
             title: '中壁暖炉',
             author: 'みなと',
             note: '',
-            goals: ['fire'],
+            goals: ['hearth'],
             parent: null,
             building: {
               at: [0, 0],
@@ -1009,9 +1009,12 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
           } else if (op < 5) {
             erasing = false
             stopPlacing()
-            choosePart([BED, COUNTER, TABLE, FIRE, RUG][rand(5)])
-            beginStroke({ offsetX: 0, offsetY: 0, pointerId: 1, timeStamp: totalSteps * 20, pointerType: 'touch' }, c)
-            endStroke({ pointerId: 1, type: 'pointerup', timeStamp: totalSteps * 20 + 10 })
+            const pieces = ['bed', 'reception_desk', 'tavern_table', 'campfire', 'round_rug', 'wood_chair']
+            const cl = roomPlan().byCell.get(c)
+            if (cl) {
+              const [cx, cz] = pos(c)
+              furnPlaceFloorOrWall(cl, pieces[rand(pieces.length)], cx - cl.minX, cz - cl.minZ, rand(4))
+            }
           } else if (op === 5) {
             erasing = false
             stopPlacing()
@@ -1195,11 +1198,16 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
       const sameWall = pressOnce(WALL, cell(712, 712), 40)
       pressOnce(FLOOR, cell(713, 713), 70)
       const sameFloor = pressOnce(FLOOR, cell(713, 713), 100)
-      pressOnce(RUG, cell(713, 713), 130)
-      const sameRug = pressOnce(RUG, cell(713, 713), 160)
-      pressOnce(BED, cell(713, 713), 190)
-      const sameBed = pressOnce(BED, cell(713, 713), 220)
-      const sameRugUnderBed = pressOnce(RUG, cell(713, 713), 250)
+      const cl713 = () => roomPlan().byCell.get(cell(713, 713))
+      const placePiece = (piece) => {
+        const cl = cl713()
+        return furnPlaceFloorOrWall(cl, piece, 713 - cl.minX, 713 - cl.minZ, 0)
+      }
+      placePiece('round_rug')
+      const sameRug = placePiece('round_rug').error
+      placePiece('bed')
+      const sameBed = placePiece('bed').error
+      const sameRugUnderBed = placePiece('round_rug').error
 
       // Point 14: undo after placing furniture (bed) on top of a rug says 「1つもどす：ベッドが消えました」.
       historyStep(true)
@@ -1313,15 +1321,17 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
             }
           }
         }
-        const vis = savingThingVisual(thing, 713, 713)
-        const out = []
-        roomProjectBoxCorners(vis.boxes, vis.wx, baseH, vis.wz, vis.rot, out)
+        const box = furnBox(thing)
         let oMinX = Infinity
         let oMaxX = -Infinity
         let oMinY = Infinity
         let oMaxY = -Infinity
-        for (const [wx, wz, wy] of out) {
-          const [sx, sy] = project(wx, wz, wy)
+        for (let k = 0; k < 8; k++) {
+          const [sx, sy] = project(
+            713 + (k & 1 ? box[3] : box[0]),
+            713 + (k & 4 ? box[5] : box[2]),
+            baseH + ROOM_FLOOR_H + (k & 2 ? box[4] : box[1]),
+          )
           if (sx < oMinX) oMinX = sx
           if (sx > oMaxX) oMaxX = sx
           if (sy < oMinY) oMinY = sy
@@ -1387,9 +1397,9 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
       choosePart(WINDOW)
       beginStroke({ offsetX: 0, offsetY: 0, pointerId: 11, timeStamp: 16000 }, cell(714, 713))
       stroke.carried = true
-      const removedOnWall = stroke.removedThings ?? 0
+      const removedOnWall = savingLostThingsCount(savingDiffBuildings(stroke.buildingsBefore, worldBuildings))
       carryTo(cell(718, 718))
-      const removedAfterCarry = stroke.removedThings ?? 0
+      const removedAfterCarry = savingLostThingsCount(savingDiffBuildings(stroke.buildingsBefore, worldBuildings))
       endStroke({ pointerId: 11, type: 'pointerup', timeStamp: 16050 })
       const carryNotice = message
       const carryHearthStillThere = worldBuildings.some((b) => b.storeys[0].things?.some((t) => t.piece === 'hearth'))
@@ -1421,7 +1431,7 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
 
       const fakeMissing = await shelfAnswer(
         Promise.resolve(
-          new Response(JSON.stringify({ error: 'unreachable', missing: ['bed', 'fire', 'not_a_piece'] }), {
+          new Response(JSON.stringify({ error: 'unreachable', missing: ['bed', 'hearth', 'not_a_piece'] }), {
             status: 422,
             headers: { 'Content-Type': 'application/json' },
           }),
@@ -1454,9 +1464,9 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
 
     expect(res.sameWall).toBe('ここは、もうかべです')
     expect(res.sameFloor).toBe('ここは、もうゆかです')
-    expect(res.sameRug).toBe('ここは、もうじゅうたんです')
-    expect(res.sameBed).toBe('ここは、もうベッドです')
-    expect(res.sameRugUnderBed).toBe('ここは、もうじゅうたんです')
+    expect(res.sameRug).toBe('ほかの物とぶつかります')
+    expect(res.sameBed).toBe('ほかの物とぶつかります')
+    expect(res.sameRugUnderBed).toBe('ほかの物とぶつかります')
     expect(res.undoBedOnRug).toBe('1つもどす：ベッドが消えました')
     expect(res.redoBedOnRug).toBe('1つすすめる：ベッドがまた出ました')
     expect(res.afterDragA).toEqual(['round_rug@1,1', 'round_rug@2,1'])
@@ -1474,8 +1484,8 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
     expect(res.carryHearthStillThere).toBe(true)
     expect(res.arriveStandingOnRug).toEqual(['round_rug'])
     expect(res.mineListText).toContain('いまの画面では開けない作品が残っています')
-    expect(res.fakeMissing.goals).toEqual(['bed', 'fire'])
-    expect(res.fakeMissingWords).toContain('ベッドとだんろまで歩いて行けない')
+    expect(res.fakeMissing.goals).toEqual(['bed', 'hearth'])
+    expect(res.fakeMissingWords).toContain('ベッドと石の暖炉まで歩いて行けない')
 
     await ctx.close()
   })
@@ -1643,7 +1653,7 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
     expect(res.m08Pick.pickedKind).toBe('furniture')
     expect(res.m08Pick.pickedPiece).toBe('double_bed')
     expect(res.m08Pick.pickedCell).toBe(res.m08Pick.expectedOwner)
-    expect(res.m08TopWord).toBe('double_bed')
+    expect(res.m08TopWord).toBe('二人用のベッド')
     expect(res.m08Remaining).toBe(0)
     expect(res.m10WallMsg).toBe('この建物がいっぱいで、これ以上ふやせません。べつの建物にするか、少し消してね')
     expect(res.m10WallUntouched).toBe(true)
@@ -1769,9 +1779,14 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
       const buildings = []
       const cells = []
       const heightsArr = []
+      // Every second cell where the game lets something be built.
+      const sites = []
+      for (let k = 0; sites.length < 8192; k++) {
+        const at = [400 + (k % 64) * 2, 400 + Math.floor(k / 64) * 2]
+        if (!locked(cell(...at)) && !walkProtected.has(cell(...at))) sites.push(at)
+      }
       for (let k = 0; k < 4096; k++) {
-        const bx = 400 + (k % 64) * 2
-        const bz = 400 + Math.floor(k / 64) * 2
+        const [bx, bz] = sites[k]
         buildings.push({
           at: [bx, bz],
           use: 'house',
@@ -1790,7 +1805,7 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
       for (let k = 0; k < 16384; k++) {
         const x = 100 + (k % 200)
         const z = 100 + Math.floor(k / 200)
-        if (!protectedCorner(corner(x, z), new Map())) heightsArr.push([x, z, 5])
+        if (!protectedCorner(corner(x, z))) heightsArr.push([x, z, 5])
       }
       const text = JSON.stringify({
         version: 4,
@@ -1803,6 +1818,67 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
       })
       const readMax = readDesign(text)
       const overText = text + ' '.repeat(DESIGN_V4_LIMIT - text.length + 10)
+      // File whose data sits between DESIGN_V4_DATA_LIMIT and DESIGN_V4_LIMIT must be refused on read,
+      // and a world accepted right below DESIGN_V4_DATA_LIMIT must stay readable after long camera floats.
+      const baseDataBytes = SAVING_UTF8.encode(
+        JSON.stringify({
+          version: 4,
+          heights: heightsArr,
+          seed: data.seed,
+          revision: data.revision,
+          cells,
+          buildings,
+        }),
+      ).length
+      const extraBuildings = buildings.slice()
+      let dataBytes = baseDataBytes
+      let nextIdx = 4096
+      while (dataBytes <= DESIGN_V4_DATA_LIMIT) {
+        const b = { at: sites[nextIdx], use: 'house', storeys: [{ rows: ['.'] }] }
+        const addLen = SAVING_UTF8.encode(JSON.stringify(b)).length + 1
+        if (dataBytes + addLen > DESIGN_V4_LIMIT - 30) break
+        extraBuildings.push(b)
+        dataBytes += addLen
+        nextIdx++
+      }
+      const gapText = JSON.stringify({
+        version: 4,
+        heights: heightsArr,
+        seed: data.seed,
+        revision: data.revision,
+        cells,
+        buildings: extraBuildings,
+        camera: [0, 0, 5, 0, 1],
+      })
+      const readGap = readDesign(gapText)
+      const fitBuildings = extraBuildings.slice(0, -1)
+      const fitText = JSON.stringify({
+        version: 4,
+        heights: heightsArr,
+        seed: data.seed,
+        revision: data.revision,
+        cells,
+        buildings: fitBuildings,
+        camera: [0, 0, 5, 0, 1],
+      })
+      const readFit = readDesign(fitText)
+      let afterMoveOk = false
+      if (!readFit.error) {
+        const savedCam = { ...camera }
+        Object.assign(camera, {
+          x: 1234.567890123456,
+          z: 1234.567890123456,
+          span: 1234.567890123456,
+          a: -2.123456789012345,
+          p: 1.234567890123456,
+        })
+        const savedAfterMove = JSON.stringify({
+          ...savingDesignPayload(readFit.buildings, readFit.levels, readFit.next),
+          camera: savingFormatCamera(),
+        })
+        afterMoveOk = !readDesign(savedAfterMove).error
+        Object.assign(camera, savedCam)
+      }
       return {
         limit: DESIGN_V4_LIMIT,
         maxBytes: text.length,
@@ -1811,6 +1887,11 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
         overFitsNumber: savingWorldFits(DESIGN_V4_LIMIT + 1),
         overFitsText: savingWorldFits(overText),
         overReadError: readDesign(overText).error,
+        gapUnderHardLimit: gapText.length <= DESIGN_V4_LIMIT,
+        gapDataOverLimit: dataBytes > DESIGN_V4_DATA_LIMIT,
+        gapReadRefused: Boolean(readGap.error),
+        fitReadOk: !readFit.error,
+        afterMoveOk,
       }
     })
 
@@ -1842,6 +1923,11 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
     expect(limitRes.overFitsNumber).toBe(false)
     expect(limitRes.overFitsText).toBe(false)
     expect(limitRes.overReadError).toContain('いまの世界はそのままです')
+    expect(limitRes.gapUnderHardLimit).toBe(true)
+    expect(limitRes.gapDataOverLimit).toBe(true)
+    expect(limitRes.gapReadRefused).toBe(true)
+    expect(limitRes.fitReadOk).toBe(true)
+    expect(limitRes.afterMoveOk).toBe(true)
 
     await ctx.close()
   })
@@ -1970,6 +2056,18 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
           if (btnHidden !== turns.length <= 1) {
             failures.push({ cls, idx, reason: `stampTurn.hidden=${btnHidden} for turns=[${cls}]` })
           }
+          if (btnHidden) {
+            const barRect = $('stampBar').getBoundingClientRect()
+            const visBtns = [...$('stampBar').querySelectorAll('button')].filter((b) => !b.hidden)
+            const lastRect = visBtns.at(-1)?.getBoundingClientRect()
+            if (visBtns.length !== 2 || !lastRect || barRect.right - lastRect.right > 16) {
+              failures.push({
+                cls,
+                idx,
+                reason: `stampBar empty trailing column when stampTurn hidden: vis=${visBtns.length}, gap=${lastRect ? barRect.right - lastRect.right : 'none'}`,
+              })
+            }
+          }
 
           const presses = turns.length === 1 ? 2 : turns.length
           for (let press = 1; press <= presses; press++) {
@@ -2079,7 +2177,7 @@ test.describe('saving in the game form (v4 world / v2 work, no backward compatib
         for (let x = 840; x <= 900; x += 4) {
           if (Math.hypot(x - town[0], z - town[1]) < 60) continue
           const cs = corners(cell(x, z))
-          if (cs.every((c) => !protectedCorner(c, new Map()) && baseHeights[c] + 1 <= HEIGHT_LIMIT)) {
+          if (cs.every((c) => !protectedCorner(c) && baseHeights[c] + 1 <= HEIGHT_LIMIT)) {
             farX = x
             farZ = z
             break outer

@@ -73,8 +73,14 @@ test('D8: "undo" in a sentence is the button that undoes', async ({ page }) => {
     putStamp()
   }, plain())
   await expect(page.locator('#instruction')).toContainText(named)
-  await v.press('保存・読みこみ')
-  await expect(page.locator('#project')).toContainText(named)
+  // The dialog of the world's file no longer says it in advance: it is said once a file was read, where the button is.
+  await page.evaluate(() => {
+    $('files').click()
+    // Another world than the one there is: the same one makes no step, and there is nothing to undo.
+    $('json').value = JSON.stringify({ ...JSON.parse(design()), title: 'みなとの道' })
+    loadDesign()
+  })
+  await expect(page.locator('#instruction')).toContainText(named)
 })
 
 const makes = async (v, page, button) => {

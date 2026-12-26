@@ -1,34 +1,5 @@
-// Buildings in memory, spatial index, editing, eraser, stamps, drawing, works form, and play
-// (issue #19, page unit 2 of 5; loaded only when ROOM_MEASURES is enabled in world/build.py).
-
-const SAVING_USE_WORDS = {
-  inn: '宿屋',
-  house: '家',
-  shop: 'お店',
-  tavern: '酒場',
-  smithy: 'かじ屋',
-  storehouse: 'くら',
-  chapel: '礼拝堂',
-  guildhall: '役場',
-}
-const SAVING_USES = ['inn', 'house', 'shop', 'tavern', 'smithy', 'storehouse', 'chapel', 'guildhall']
-
-// Temporary 5-button furniture mapping until unit 3 replaces the palette with the game catalog.
-const OLD_PART_TO_PIECE = {
-  [BED]: 'bed',
-  [COUNTER]: 'reception_desk',
-  [TABLE]: 'tavern_table',
-  [RUG]: 'round_rug',
-}
-const PIECE_TO_OLD_PART = {
-  bed: BED,
-  reception_desk: COUNTER,
-  tavern_table: TABLE,
-  hearth: FIRE,
-  campfire: FIRE,
-  round_rug: RUG,
-}
-const OLD_GOAL_ORDER = ['reception_desk', 'bed', 'tavern_table', 'fire']
+// Buildings in memory, spatial index, editing, eraser, stamps, works form, and play
+// (issue #19, page units 2 & 3 of 5; loaded only when ROOM_MEASURES is enabled in world/build.py).
 
 const catalogPieces = new Map(BuildingCatalog.furniture.pieces.map((p) => [p.id, p]))
 const DEFAULT_STOREY_CLEAR_H = BuildingCatalog.furniture.storey?.clear ?? 1.125
@@ -72,8 +43,12 @@ const SAMPLE_INN_BUILDING = {
 
 // ---- Small helpers ----------------------------------------------------------------------------
 
+function savingUses() {
+  return Object.keys(BuildingCatalog.exterior.trades)
+}
+
 function savingUseWord(use) {
-  return SAVING_USE_WORDS[use] ?? String(use || '家')
+  return BuildingCatalog.exterior.trades?.[use]?.name_ja ?? String(use || '住まい')
 }
 
 function savingWorkUse(work) {
@@ -95,50 +70,31 @@ function savingBuildingSize(b) {
 }
 
 function savingGoalWord(g) {
-  if (g === 'fire' || g === 'hearth' || g === 'campfire') return partWord(FIRE)
-  if (g in PIECE_TO_OLD_PART) return partWord(PIECE_TO_OLD_PART[g])
-  return String(g)
-}
-
-function savingGoalIcon(g) {
-  if (g === 'fire' || g === 'hearth' || g === 'campfire') return partIconOf(FIRE)
-  if (g in PIECE_TO_OLD_PART) return partIconOf(PIECE_TO_OLD_PART[g])
-  return partIconOf(TABLE)
+  return catalogPieces.get(g)?.name_ja ?? String(g)
 }
 
 function savingThingWord(pieceId) {
-  if (pieceId in PIECE_TO_OLD_PART) return partWord(PIECE_TO_OLD_PART[pieceId])
-  return pieceId
+  return catalogPieces.get(pieceId)?.name_ja ?? String(pieceId)
 }
 
 function savingPartWordAt(i) {
-  const cluster = roomPlan().byCell.get(i)
-  if (!cluster) return partWord(part || FLOOR)
-  const things = cluster.thingsByCell.get(i)
-  if (part >= BED && things?.length) {
-    const wanted = part === FIRE ? null : OLD_PART_TO_PIECE[part]
-    const hit = things.find((e) =>
-      part === FIRE ? catalogPieces.get(e.thing.piece)?.kind === 'fire' : e.thing.piece === wanted,
-    )
-    if (hit) return savingThingWord(hit.thing.piece)
-  }
   const top = savingTopOf(i)
-  return top?.word ?? partWord(savingPartAt(i) || FLOOR)
+  return top?.word ?? partWord(FLOOR)
 }
 
+// The cells of the land a building lies on.
+function savingCellsUnder(b) {
+  const cells = []
+  b?.storeys?.[0]?.rows?.forEach((row, z) =>
+    [...row].forEach((mark, x) => {
+      const [wx, wz] = [b.at[0] + x, b.at[1] + z]
+      if (mark !== '_' && wx >= 0 && wz >= 0 && wx < W && wz < H) cells.push(cell(wx, wz))
+    }),
+  )
+  return cells
+}
 function savingDirtyBuildingCells(b) {
-  if (!b?.storeys?.[0]?.rows) return
-  const [bx, bz] = b.at
-  const rows = b.storeys[0].rows
-  for (let lz = 0; lz < rows.length; lz++) {
-    const chars = [...rows[lz]]
-    for (let lx = 0; lx < chars.length; lx++) {
-      if (chars[lx] === '_') continue
-      const wx = bx + lx
-      const wz = bz + lz
-      if (wx >= 0 && wz >= 0 && wx < W && wz < H) dirty.add(cell(wx, wz))
-    }
-  }
+  for (const i of savingCellsUnder(b)) dirty.add(i)
 }
 
 function savingMarkAllBuildingCellsDirty(list = worldBuildings) {
@@ -268,6 +224,8 @@ function savingChangedCellCount() {
   return plan.cellCount + extra
 }
 
+const STRUCTURAL_PARTS = new Set([FLOOR, WALL, WINDOW, DOOR])
+
 function savingPartAt(i) {
   const cluster = roomPlan().byCell.get(i)
   if (!cluster) return 0
@@ -275,89 +233,12 @@ function savingPartAt(i) {
   if (ch === '#') return WALL
   if (ch === 'w') return WINDOW
   if (ch === 'd') return DOOR
-  const list = cluster.thingsByCell.get(i)
-  if (list && list.length > 0) {
-    const solid = list.find((entry) => catalogPieces.get(entry.thing.piece)?.passes !== 'flat')
-    const picked = solid ?? list[0]
-    return PIECE_TO_OLD_PART[picked.thing.piece] ?? BED
-  }
   return FLOOR
 }
-
-// ---- Rendering & Picking of game-format `things` (including 2-cell & tabletop pieces) ---------
 
 function savingFacingRot(facing) {
   const idx = BUILDING_FACINGS.indexOf(facing)
   return idx >= 0 ? (idx * PI) / 2 : 0
-}
-
-function savingThingVisual(thing, minX, minZ) {
-  const pRow = catalogPieces.get(thing.piece)
-  const rot = savingFacingRot(thing.facing)
-  if (thing.piece in PIECE_TO_OLD_PART) {
-    const o = PIECE_TO_OLD_PART[thing.piece]
-    if (thing.piece === 'campfire') {
-      const key = 'rcampfire'
-      if (!roomBoxCache.has(key)) {
-        roomBoxCache.set(key, [
-          [0, ROOM_FLOOR_H + 0.05, 0, 0.66, 0.1, 0.66, slate],
-          [0, ROOM_FLOOR_H + 0.12, 0, 0.52, 0.12, 0.14, oak],
-          [0, ROOM_FLOOR_H + 0.12, 0, 0.14, 0.12, 0.52, oak],
-          [0, ROOM_FLOOR_H + 0.28, 0, 0.22, 0.34, 0.22, 0xffbb31],
-          [0, ROOM_FLOOR_H + 0.21, 0.1, 0.14, 0.2, 0.14, 0xff6525],
-        ])
-      }
-      return {
-        key,
-        boxes: roomBoxCache.get(key),
-        wx: minX + thing.at[0] + 0.5,
-        wz: minZ + thing.at[1] + 0.5,
-        rot,
-        ownerCell: cell(minX + thing.at[0], minZ + thing.at[1]),
-      }
-    }
-    return {
-      key: 'rfurn:' + o,
-      boxes: roomFurnBoxes(o),
-      wx: minX + thing.at[0] + 0.5,
-      wz: minZ + thing.at[1] + 0.5,
-      rot,
-      ownerCell: cell(minX + thing.at[0], minZ + thing.at[1]),
-    }
-  }
-  // Any other catalog piece (including 2-cell pieces like double_bed, long_table):
-  // draw its exact catalog bounding box at its saved place and facing.
-  const box = thingBox(pRow, thing.at, thing.facing, DEFAULT_STOREY_CLEAR_H)
-  const bw = max(0.12, box[3] - box[0])
-  const bh = max(0.06, box[4] - box[1])
-  const bd = max(0.12, box[5] - box[2])
-  const cx = minX + (box[0] + box[3]) / 2
-  const cz = minZ + (box[2] + box[5]) / 2
-  const cy = ROOM_FLOOR_H + (box[1] + box[4]) / 2
-  const tone = pRow.mount === 'wall' ? honey : pRow.passes === 'flat' ? brick : 0xa58462
-  const key = `rcat:${thing.piece}:${thing.facing}`
-  if (!roomBoxCache.has(key)) {
-    roomBoxCache.set(key, [[0, cy, 0, bw, bh, bd, tone]])
-  }
-  return {
-    key,
-    boxes: roomBoxCache.get(key),
-    wx: cx,
-    wz: cz,
-    rot: 0,
-    ownerCell: cell(minX + thing.at[0], minZ + thing.at[1]),
-  }
-}
-
-function savingDrawClusterThings(cluster, x0, z0, x1, z1, span) {
-  const { minX, minZ, building: b } = cluster
-  const things = Array.isArray(b.storeys[0].things) ? b.storeys[0].things : []
-  for (const thing of things) {
-    const vis = savingThingVisual(thing, minX, minZ)
-    if (vis.wx < x0 - 2 || vis.wx > x1 + 2 || vis.wz < z0 - 2 || vis.wz > z1 + 2) continue
-    const y = span < 95 && valid(vis.ownerCell) ? centerStep(vis.ownerCell) : -1
-    roomPushGroup(vis.key, vis.boxes, vis.wx, y, vis.wz, vis.rot)
-  }
 }
 
 // ---- Mutation engine on `worldBuildings` (immutable-on-write, single truth) -------------------
@@ -413,7 +294,7 @@ function savingFindConnectedComponents(grid, width, height) {
 
 // Combines `touchedBuildings` (and optional storey-0 `cellMarks`) into one grid, splits by 4-connectivity,
 // and runs `afterChange` from building.mjs on every resulting component (condition 15).
-function savingRebuildGroup(touchedBuildings, cellMarks = null, { dropFloorThings = false } = {}) {
+function savingRebuildGroup(touchedBuildings, cellMarks = null) {
   let minX = W
   let minZ = H
   let maxX = -1
@@ -435,7 +316,7 @@ function savingRebuildGroup(touchedBuildings, cellMarks = null, { dropFloorThing
       maxZ = max(maxZ, z)
     }
   }
-  if (maxX < minX || maxZ < minZ) return { ok: true, buildings: [], removedCount: 0 }
+  if (maxX < minX || maxZ < minZ) return { ok: true, buildings: [] }
 
   const gw = maxX - minX + 1
   const gh = maxZ - minZ + 1
@@ -477,11 +358,6 @@ function savingRebuildGroup(touchedBuildings, cellMarks = null, { dropFloorThing
         for (const th of b.storeys[s].things) {
           const moved = structuredClone(th)
           moved.at = [th.at[0] + dx, th.at[1] + dz]
-          if (s === 0 && dropFloorThings) {
-            const pRow = catalogPieces.get(moved.piece)
-            const occ = pRow ? pieceCells(pRow, moved.at, moved.facing) : [moved.at]
-            if (occ.some(([ox, oz]) => cellMarks?.get(cell(minX + ox, minZ + oz)) === '.')) continue
-          }
           combinedThings[s].push(moved)
         }
       }
@@ -528,7 +404,6 @@ function savingRebuildGroup(touchedBuildings, cellMarks = null, { dropFloorThing
   if (sourceBase.look && combinedOwn.length) sourceBase.look = { ...sourceBase.look, own: combinedOwn }
   else if (!sourceBase.look && combinedOwn.length) sourceBase.look = { own: combinedOwn }
 
-  const beforeThingsTotal = combinedThings.reduce((n, list) => n + list.length, 0) + combinedStairs.length
   const nextBuildings = []
   const maxSide = max(MAX_BUILDING_SIDE, gw, gh)
 
@@ -551,18 +426,11 @@ function savingRebuildGroup(touchedBuildings, cellMarks = null, { dropFloorThing
       else break
     }
     const res = afterChange(sourceBase, { storeys: nextStoreyRows, shift: [0, 0] }, BuildingCatalog, { maxSide })
-    if (!res.ok) return { ok: false, buildings: [], removedCount: 0, error: res.refused }
+    if (!res.ok) return { ok: false, buildings: [], error: res.refused }
     nextBuildings.push(res.building)
   }
 
-  const afterThingsTotal = nextBuildings.reduce(
-    (n, nb) =>
-      n +
-      nb.storeys.reduce((m, st) => m + (Array.isArray(st.things) ? st.things.length : 0), 0) +
-      (Array.isArray(nb.stairs) ? nb.stairs.length : 0),
-    0,
-  )
-  return { ok: true, buildings: nextBuildings, removedCount: max(0, beforeThingsTotal - afterThingsTotal) }
+  return { ok: true, buildings: nextBuildings }
 }
 
 // Single gate for EVERY building change (strokes, furniture, inn, stamp, arrows, eraser, auto-floor).
@@ -627,7 +495,6 @@ function savingCommitBuildings(candidateList, { allowShrink = false } = {}) {
   }
 
   const finalList = []
-  let removedCount = 0
   for (let idx = 0; idx < n; idx++) {
     const group = groupsByRoot.get(idx)
     if (!group) continue
@@ -636,15 +503,14 @@ function savingCommitBuildings(candidateList, { allowShrink = false } = {}) {
       continue
     }
     const merged = savingRebuildGroup(group.map((gIdx) => candidateList[gIdx]))
-    if (!merged.ok) return { ok: false, removedCount: 0, error: merged.error }
-    removedCount += merged.removedCount
+    if (!merged.ok) return { ok: false, error: merged.error }
     for (const mb of merged.buildings) finalList.push(mb)
   }
 
   const addedOrChanged = []
   for (const b of finalList) {
     if (prevSet.has(b)) continue
-    if (!savingCheckBuilding(b, true)) return { ok: false, removedCount: 0, error: 'bad_building' }
+    if (!savingCheckBuilding(b, true)) return { ok: false, error: 'bad_building' }
     addedOrChanged.push(b)
   }
 
@@ -655,11 +521,11 @@ function savingCommitBuildings(candidateList, { allowShrink = false } = {}) {
   if (!shrank) {
     for (const b of addedOrChanged) {
       if (!buildingRequestBytes(b, BuildingCatalog).fits) {
-        return { ok: false, removedCount: 0, error: 'bytes' }
+        return { ok: false, error: 'bytes' }
       }
     }
     if (!savingWorldFits(finalList)) {
-      return { ok: false, removedCount: 0, error: 'world_bytes' }
+      return { ok: false, error: 'world_bytes' }
     }
   }
 
@@ -668,12 +534,12 @@ function savingCommitBuildings(candidateList, { allowShrink = false } = {}) {
   for (const b of addedOrChanged) savingDirtyBuildingCells(b)
   worldBuildings = finalList
   roomMarkDirty()
-  return { ok: true, removedCount }
+  return { ok: true }
 }
 
 // Applies a set of storey-0 cell mark updates `cellMarks` (Map<cellId, '_'|'.'|'#'|'w'|'d'>)
 // across `worldBuildings` through `savingRebuildGroup` + `savingCommitBuildings`.
-function savingApplyRowMarks(cellMarks, { dropFloorThings = false, allowShrink = false } = {}) {
+function savingApplyRowMarks(cellMarks, { allowShrink = false } = {}) {
   const plan = roomPlan()
   const touchedIdxSet = new Set()
   for (const [i, ch] of cellMarks) {
@@ -693,8 +559,8 @@ function savingApplyRowMarks(cellMarks, { dropFloorThings = false, allowShrink =
 
   const touchedIndices = [...touchedIdxSet].toSorted((a, b) => a - b)
   const touchedBuildings = touchedIndices.map((idx) => worldBuildings[idx])
-  const rebuilt = savingRebuildGroup(touchedBuildings, cellMarks, { dropFloorThings })
-  if (!rebuilt.ok) return { ok: false, removedCount: 0, error: rebuilt.error }
+  const rebuilt = savingRebuildGroup(touchedBuildings, cellMarks)
+  if (!rebuilt.ok) return { ok: false, error: rebuilt.error }
 
   const insertAt = touchedIndices.length ? touchedIndices[0] : worldBuildings.length
   const removeSet = new Set(touchedIndices)
@@ -709,93 +575,12 @@ function savingApplyRowMarks(cellMarks, { dropFloorThings = false, allowShrink =
   }
   if (!inserted) updated.push(...rebuilt.buildings)
 
-  const res = savingCommitBuildings(updated, { allowShrink })
-  if (!res.ok) return res
-  return { ok: true, removedCount: rebuilt.removedCount + res.removedCount }
-}
-
-// Places one of the 5 old furniture tools onto cell `i`.
-function savingPlaceOldFurniture(i, partCode) {
-  const [x, z] = pos(i)
-  const beforeSnap = worldBuildings.slice()
-  let plan = roomPlan()
-  let cluster = plan.byCell.get(i)
-
-  if (!cluster) {
-    const laid = savingApplyRowMarks(new Map([[i, '.']]))
-    if (!laid.ok) {
-      stroke.message = savingMarkErrorMsg(laid.error)
-      return
-    }
-    plan = roomPlan()
-    cluster = plan.byCell.get(i)
-    if (!cluster) return
-  }
-
-  const bIdx = cluster.bIdx
-  const b = worldBuildings[bIdx]
-  const lx = x - b.at[0]
-  const lz = z - b.at[1]
-  const walls = cluster.walls
-
-  let newThing
-  if (partCode === FIRE) {
-    const wallSide = [2, 3, 1, 0].find((sd) => walls.edge(lx, lz, sd) === 'wall')
-    newThing =
-      wallSide !== undefined
-        ? { piece: 'hearth', at: [lx, lz], facing: BUILDING_FACINGS[(wallSide + 2) % 4] }
-        : { piece: 'campfire', at: [lx, lz], facing: 'south' }
-  } else {
-    newThing = { piece: OLD_PART_TO_PIECE[partCode], at: [lx, lz], facing: 'south' }
-  }
-
-  const oldThings = Array.isArray(b.storeys[0].things) ? b.storeys[0].things : []
-  if (
-    oldThings.some(
-      (t) => t.piece === newThing.piece && t.at[0] === lx && t.at[1] === lz && t.facing === newThing.facing,
-    )
-  ) {
-    return
-  }
-
-  const newFlat = catalogPieces.get(newThing.piece)?.passes === 'flat'
-  const filteredThings = oldThings.filter((t) => {
-    const tRow = catalogPieces.get(t.piece)
-    const tFlat = tRow?.passes === 'flat'
-    if (tFlat !== newFlat) return true
-    const occ = tRow ? pieceCells(tRow, t.at, t.facing) : [t.at]
-    return !occ.some(([ox, oz]) => ox === lx && oz === lz)
-  })
-
-  const candidateStoreys = b.storeys.map((st, s) => (s === 0 ? { ...st, things: filteredThings } : st))
-  const refusal = placeRefusal(
-    { storeys: candidateStoreys, walls: [walls], stairs: b.stairs ?? [] },
-    { ...newThing, storey: 0 },
-    BuildingCatalog,
-  )
-  if (refusal) {
-    savingRollbackBuildings(beforeSnap)
-    dirty.add(i)
-    stroke.message = 'ここには置けません'
-    return
-  }
-
-  const nextB = structuredClone(b)
-  nextB.storeys[0].things = [...filteredThings.map((t) => structuredClone(t)), newThing]
-  const nextList = worldBuildings.map((item, idx) => (idx === bIdx ? nextB : item))
-  const res = savingCommitBuildings(nextList)
-  if (!res.ok) {
-    savingRollbackBuildings(beforeSnap)
-    dirty.add(i)
-    stroke.message = savingMarkErrorMsg(res.error)
-    return
-  }
-  dirty.add(i)
+  return savingCommitBuildings(updated, { allowShrink })
 }
 
 function savingPaintPart(i) {
   if (!suitable(i)) {
-    stroke.message = '平らな空き地にだけ置けます'
+    stroke.message = walkProtected.get(i) ?? '平らな空き地にだけ置けます'
     return
   }
   const plan = roomPlan()
@@ -803,24 +588,17 @@ function savingPaintPart(i) {
     stroke.message = FULL_MAP
     return
   }
-  if (part >= BED) {
-    savingPlaceOldFurniture(i, part)
-    return
-  }
+  if (!STRUCTURAL_PARTS.has(part)) return
   const ch = partChar[part]
   if (!ch) return
   const cluster = plan.byCell.get(i)
-  if (cluster && cluster.markByCell.get(i) === ch && (part !== FLOOR || !cluster.thingsByCell.has(i))) return
-  const res = savingApplyRowMarks(new Map([[i, ch]]), { dropFloorThings: part === FLOOR })
-  if (!res.ok) {
-    stroke.message = savingMarkErrorMsg(res.error)
-    return
-  }
-  if (res.removedCount > 0) stroke.removedThings = (stroke.removedThings ?? 0) + res.removedCount
+  if (cluster && cluster.markByCell.get(i) === ch) return
+  const res = savingApplyRowMarks(new Map([[i, ch]]))
+  if (!res.ok) stroke.message = savingMarkErrorMsg(res.error)
 }
 
-// Compatibility bridge when a test or helper calls `setCell(i, value)` directly with `o >= FLOOR`
-// or `setCell(i, undefined)` on a building cell. Never puts `o >= FLOOR` into `draft`.
+// Compatibility bridge when a test or helper calls `setCell(i, value)` directly with a structural part
+// or `setCell(i, undefined)` on a building cell. Never puts building parts into `draft`.
 function savingSetCell(i, value) {
   const o = value === undefined ? 0 : floor(value / 8)
   const g = value === undefined ? baseCells[i] : value % 8
@@ -828,15 +606,8 @@ function savingSetCell(i, value) {
     const groundOnly = g === baseAt(i) ? undefined : g
     if (groundOnly === undefined) draft.delete(i)
     else draft.set(i, groundOnly)
-    const ch = partChar[o]
-    if (o >= BED) {
-      const dummyStroke = stroke ?? { message: '' }
-      const savedStroke = stroke
-      stroke = dummyStroke
-      savingPlaceOldFurniture(i, o)
-      stroke = savedStroke
-    } else if (ch) {
-      savingApplyRowMarks(new Map([[i, ch]]), { dropFloorThings: o === FLOOR })
+    if (STRUCTURAL_PARTS.has(o) && partChar[o]) {
+      savingApplyRowMarks(new Map([[i, partChar[o]]]))
     }
     dirty.add(i)
     return true
@@ -849,12 +620,31 @@ function savingSetCell(i, value) {
 
 // ---- Eraser integration for `worldBuildings` --------------------------------------------------
 
+function savingTopThing(cluster, entry, onIdx = -1) {
+  const onList = Array.isArray(entry.thing.on) ? entry.thing.on : []
+  const pickOn = onIdx >= 0 && onList[onIdx] ? onIdx : onList.length > 0 ? onList.length - 1 : -1
+  const item = pickOn >= 0 ? onList[pickOn] : null
+  return {
+    layer: 'thing',
+    word: savingThingWord((item ?? entry.thing).piece),
+    bErase: {
+      kind: 'thing',
+      bIdx: cluster.bIdx,
+      tIdx: entry.tIdx,
+      onIdx: pickOn,
+      thing: entry.thing,
+      on: item,
+    },
+  }
+}
+
 function savingTopOf(i) {
   const plan = roomPlan()
   const cluster = plan.byCell.get(i)
   if (!cluster) return null
   const ch = cluster.markByCell.get(i)
-  const things = cluster.thingsByCell.get(i)
+  const rawThings = cluster.thingsByCell.get(i) ?? []
+  const things = rawThings.filter((e) => !furnThingHidden(cluster, e.thing, true))
 
   // If the ray specifically hit a wall/window/door panel (e.g. a wall panel behind a hearth), erase the wall.
   if (roomPickedKind === 'panel' && (ch === '#' || ch === 'w' || ch === 'd')) {
@@ -864,20 +654,17 @@ function savingTopOf(i) {
       bErase: { kind: 'wall', bIdx: cluster.bIdx, cell: i },
     }
   }
-  // Otherwise, furniture on this cell comes before the wall/floor under it (non-flat always before flat rug).
-  if (things && things.length > 0) {
+  // One rule for furniture: one press takes one layer — a tabletop small thing first, wherever on the table the finger is.
+  if (roomPickedKind === 'furniture' && roomPickedThing && roomPickedThing.bIdx === cluster.bIdx) {
+    const hitEntry = things.find((e) => e.tIdx === roomPickedThing.tIdx)
+    if (hitEntry) return savingTopThing(cluster, hitEntry, roomPickedThing.onIdx)
+  }
+  // Otherwise, furniture on this cell comes before wall/floor: tabletop item -> standing piece -> flat rug.
+  if (things.length > 0) {
+    const withTop = things.find((e) => Array.isArray(e.thing.on) && e.thing.on.length > 0)
+    if (withTop) return savingTopThing(cluster, withTop)
     const solid = things.filter((e) => catalogPieces.get(e.thing.piece)?.passes !== 'flat')
-    const pool = solid.length ? solid : things
-    let entry =
-      roomPickedKind === 'furniture' && roomPickedThing && roomPickedThing.bIdx === cluster.bIdx
-        ? pool.find((e) => e.tIdx === roomPickedThing.tIdx)
-        : null
-    if (!entry) entry = pool[0]
-    return {
-      layer: 'thing',
-      word: savingThingWord(entry.thing.piece),
-      bErase: { kind: 'thing', bIdx: cluster.bIdx, tIdx: entry.tIdx, thing: entry.thing },
-    }
+    return savingTopThing(cluster, (solid.length ? solid : things)[0])
   }
   if (ch === '#' || ch === 'w' || ch === 'd') {
     return {
@@ -902,13 +689,24 @@ function savingEraseBuilding(top) {
     const nextB = structuredClone(b)
     const oldThings = Array.isArray(nextB.storeys[0].things) ? nextB.storeys[0].things : []
     if (act.tIdx < 0 || act.tIdx >= oldThings.length) return null
-    const [removed] = oldThings.splice(act.tIdx, 1)
+    let removed
+    if (act.onIdx >= 0) {
+      const carrier = oldThings[act.tIdx]
+      if (!Array.isArray(carrier.on) || act.onIdx >= carrier.on.length) return null
+      carrier.on.splice(act.onIdx, 1)
+      if (!carrier.on.length) delete carrier.on
+      removed = carrier
+    } else {
+      ;[removed] = oldThings.splice(act.tIdx, 1)
+    }
     const nextList = worldBuildings.map((item, idx) => (idx === act.bIdx ? nextB : item))
     const res = savingCommitBuildings(nextList, { allowShrink: true })
     if (!res.ok) {
       stroke.message = savingMarkErrorMsg(res.error)
       return null
     }
+    furnClearChosen()
+    if (stroke?.erased) stroke.erased.directThings = (stroke.erased.directThings ?? 0) + 1
     const pRow = catalogPieces.get(removed.piece)
     const occ = pRow ? pieceCells(pRow, removed.at, removed.facing) : [removed.at]
     const cells = []
@@ -922,25 +720,67 @@ function savingEraseBuilding(top) {
   const ch = act.kind === 'wall' ? '.' : '_'
   const res = savingApplyRowMarks(new Map([[act.cell, ch]]), { allowShrink: true })
   if (!res.ok) {
-    stroke.message = res.error === 'bytes' ? BUILDING_FULL_MSG : res.error === 'world_bytes' ? WORLD_FULL_MSG : ''
+    stroke.message = savingMarkErrorMsg(res.error)
     return null
   }
-  if (res.removedCount > 0) stroke.removedThings = (stroke.removedThings ?? 0) + res.removedCount
+  furnClearChosen()
   return [act.cell]
 }
+
+// Counts every furniture piece (including tabletop items) that a change of buildings (savingDiffBuildings) took away.
+// Uses world-space coordinates so joining, parting, or re-origining buildings never false-counts surviving pieces.
+function savingLostThingsCount({ removed, added }) {
+  const counts = new Map()
+  const tally = (list, sign) => {
+    for (const [, b] of list) {
+      const [ox, oz] = b.at
+      for (let si = 0; si < b.storeys.length; si++) {
+        for (const th of b.storeys[si].things ?? []) {
+          const key = `${si}:${th.piece}@${ox + th.at[0]},${oz + th.at[1]}:${th.facing}`
+          counts.set(key, (counts.get(key) ?? 0) + sign)
+          for (const sm of th.on ?? []) {
+            const skey = `${key}/${sm.top}:${sm.piece}:${sm.facing}`
+            counts.set(skey, (counts.get(skey) ?? 0) + sign)
+          }
+        }
+      }
+      for (const st of b.stairs ?? []) {
+        const key = `stair:${st.from ?? 0}@${ox + st.at[0]},${oz + st.at[1]}:${st.facing}`
+        counts.set(key, (counts.get(key) ?? 0) + sign)
+      }
+    }
+  }
+  tally(removed, 1)
+  tally(added, -1)
+  let lost = 0
+  for (const n of counts.values()) if (n > 0) lost += n
+  return lost
+}
+const savingLostNote = (lost) => 'かべが変わったため、家具など ' + lost + ' こを片づけました'
 
 // ---- Undo / Redo / History Serialization for `worldBuildings` ---------------------------------
 
 function savingDiffBuildings(beforeList, afterList) {
   const afterSet = new Set(afterList)
   const beforeSet = new Set(beforeList)
-  const removed = []
-  const added = []
+  let removed = []
+  let added = []
   for (let i = 0; i < beforeList.length; i++) {
     if (!afterSet.has(beforeList[i])) removed.push([i, beforeList[i]])
   }
   for (let i = 0; i < afterList.length; i++) {
     if (!beforeSet.has(afterList[i])) added.push([i, afterList[i]])
+  }
+  if (removed.length && removed.length === added.length && removed.every(([i], k) => i === added[k][0])) {
+    const keepR = []
+    const keepA = []
+    for (let k = 0; k < removed.length; k++) {
+      if (JSON.stringify(removed[k][1]) === JSON.stringify(added[k][1])) continue
+      keepR.push(removed[k])
+      keepA.push(added[k])
+    }
+    removed = keepR
+    added = keepA
   }
   if (!removed.length && !added.length) return null
   return { removed, added }
@@ -997,6 +837,11 @@ function savingBuildingCellsDiff(removedPairs, addedPairs) {
           const wz = bz + lz
           if (wx >= 0 && wz >= 0 && wx < W && wz < H) entryOf(cell(wx, wz)).things.push(sig)
         }
+        for (const sm of Array.isArray(th.on) ? th.on : []) {
+          const wx = bx + th.at[0]
+          const wz = bz + th.at[1]
+          if (wx >= 0 && wz >= 0 && wx < W && wz < H) entryOf(cell(wx, wz)).things.push(sm.piece + '@' + sm.facing)
+        }
       }
     }
     for (const rec of m.values()) rec.things.sort()
@@ -1047,20 +892,7 @@ function savingStepTrace(action, undo) {
 // ---- Works form & 2D plan drawing -------------------------------------------------------------
 
 function savingBuildingForWork() {
-  const plan = roomPlan()
-  if (!plan.clusters.length) return { problem: 'none' }
-  let best = null
-  let bestDist = Infinity
-  for (const cluster of plan.clusters) {
-    for (const i of cluster.cells) {
-      const [x, z] = pos(i)
-      const d = Math.hypot(x + 0.5 - camera.x, z + 0.5 - camera.z)
-      if (d < bestDist) {
-        bestDist = d
-        best = cluster
-      }
-    }
-  }
+  const best = roomNearbyCluster()
   if (!best) return { problem: 'none' }
   const left = best.minX
   const top = best.minZ
@@ -1074,20 +906,23 @@ function savingBuildingForWork() {
 }
 
 function savingPresentGoals(building) {
-  const found = new Set()
+  const found = []
+  const seen = new Set()
+  const add = (pid) => {
+    const pRow = catalogPieces.get(pid)
+    if (!pRow || pRow.kind === 'stair' || seen.has(pid)) return
+    seen.add(pid)
+    found.push(pid)
+  }
   const things = Array.isArray(building.storeys[0].things) ? building.storeys[0].things : []
   for (const th of things) {
-    const pRow = catalogPieces.get(th.piece)
-    if (pRow?.kind === 'fire') found.add('fire')
-    else if (pRow?.passes === 'flat' || pRow?.kind === 'stair') continue
-    else found.add(th.piece)
+    add(th.piece)
+    for (const sm of Array.isArray(th.on) ? th.on : []) add(sm.piece)
   }
-  const ordered = OLD_GOAL_ORDER.filter((g) => found.has(g))
-  for (const g of found) if (!ordered.includes(g)) ordered.push(g)
-  return ordered
+  return found
 }
 
-// 2D plan drawing for v2 buildings (thin walls from readWalls + furniture at saved positions/footprints).
+// 2D plan drawing for v2 buildings (thin walls from readWalls + exact game catalog outlines & swatch colours).
 function savingDrawPlan(canvas, work, { unit = 8, edge = 0, plays = [] } = {}) {
   const b = work.building
   const rows = b.storeys[0].rows
@@ -1109,6 +944,19 @@ function savingDrawPlan(canvas, work, { unit = 8, edge = 0, plays = [] } = {}) {
       if (chars[k] !== '_') box(k, r, '#d99a62')
     }
   }
+  const drawRectOutline = (bBox, fill, strokeColor = '#2b2016aa') => {
+    const px = (edge + bBox[0]) * unit
+    const pz = (edge + bBox[2]) * unit
+    const pw = max(2, (bBox[3] - bBox[0]) * unit)
+    const pd = max(2, (bBox[5] - bBox[2]) * unit)
+    c.fillStyle = fill
+    c.fillRect(px, pz, pw, pd)
+    if (unit >= 6) {
+      c.strokeStyle = strokeColor
+      c.lineWidth = max(0.75, unit * 0.06)
+      c.strokeRect(px, pz, pw, pd)
+    }
+  }
   const things = Array.isArray(b.storeys[0].things) ? b.storeys[0].things : []
   const orderedThings = [
     ...things.filter((t) => catalogPieces.get(t.piece)?.passes === 'flat'),
@@ -1116,45 +964,32 @@ function savingDrawPlan(canvas, work, { unit = 8, edge = 0, plays = [] } = {}) {
   ]
   for (const th of orderedThings) {
     const pRow = catalogPieces.get(th.piece)
-    const occ = pRow ? pieceCells(pRow, th.at, th.facing) : [th.at]
-    for (const [k, r] of occ) {
-      if (th.piece === 'bed') {
-        box(k, r, '#fff5ce', 0.12, 0.06, 0.88, 0.94)
-        box(k, r, '#23807b', 0.12, 0.4, 0.88, 0.94)
-      } else if (th.piece === 'reception_desk' || th.piece === 'tavern_table') {
-        const inset = th.piece === 'reception_desk' ? 0 : 0.14
-        box(k, r, '#8b5a35', inset, 0.14, 1 - inset, 0.86)
-        box(k, r, '#e9b877', inset + 0.07, 0.21, 0.93 - inset, 0.79)
-      } else if (th.piece === 'hearth' || th.piece === 'campfire' || pRow?.kind === 'fire') {
-        box(k, r, '#655950', 0.05, 0.05, 0.95, 0.95)
-        box(k, r, '#ff6525', 0.28, 0.28, 0.72, 0.72)
-        box(k, r, '#ffbb31', 0.4, 0.4, 0.6, 0.6)
-      } else if (th.piece === 'round_rug' || pRow?.passes === 'flat') {
-        box(k, r, '#ae4730', 0.03, 0, 0.97, 1)
-        box(k, r, '#ffc557', 0.12, 0, 0.2, 1)
-        box(k, r, '#ffc557', 0.8, 0, 0.88, 1)
-      } else {
-        box(k, r, '#8b6f4e', 0.12, 0.12, 0.88, 0.88)
-      }
+    if (!pRow) continue
+    const tb = thingBox(pRow, th.at, th.facing, DEFAULT_STOREY_CLEAR_H)
+    drawRectOutline(tb, furnPrimaryHex(th.piece, b.use))
+    for (const sm of Array.isArray(th.on) ? th.on : []) {
+      const sRow = catalogPieces.get(sm.piece)
+      if (!sRow) continue
+      const sb = boxAtPoint(sRow, smallOrigin(pRow, th.at, th.facing, sm.top, DEFAULT_STOREY_CLEAR_H), sm.facing)
+      drawRectOutline(sb, furnPrimaryHex(sm.piece, b.use), '#111111bb')
     }
   }
   if (walls.ok) {
-    const t = max(1.5, unit * 0.16)
+    const compiled = roomCompileCluster(b.storeys[0].rows, walls)
     const segColor = (kind) => (kind === 'wall' ? '#65412c' : kind === 'window' ? '#4b7799' : '#f6e3b8')
-    for (let ly = 0; ly <= h; ly++) {
-      for (let lx = 0; lx < w; lx++) {
-        const kind = walls.northEdge(lx, ly)
-        if (!kind) continue
-        c.fillStyle = segColor(kind)
-        c.fillRect((lx + edge) * unit, (ly + edge) * unit - t / 2, unit, t)
-      }
-    }
-    for (let ly = 0; ly < h; ly++) {
-      for (let lx = 0; lx <= w; lx++) {
-        const kind = walls.westEdge(lx, ly)
-        if (!kind) continue
-        c.fillStyle = segColor(kind)
-        c.fillRect((lx + edge) * unit - t / 2, (ly + edge) * unit, t, unit)
+    const T = WALL_THICKNESS_IN
+    for (const p of compiled.panels) {
+      for (const slab of p.slabs) {
+        c.fillStyle = segColor(roomSlabKind(p, slab))
+        const cr = Math.round(cos(slab.rot))
+        const sr = Math.round(sin(slab.rot))
+        const x0 = slab.u0 - 0.5
+        const x1 = slab.u1 - 0.5
+        const wx0 = p.mx + min(cr * x0, cr * x1, cr * x0 + sr * T, cr * x1 + sr * T)
+        const wx1 = p.mx + max(cr * x0, cr * x1, cr * x0 + sr * T, cr * x1 + sr * T)
+        const wz0 = p.mz + min(-sr * x0, -sr * x1, -sr * x0 + cr * T, -sr * x1 + cr * T)
+        const wz1 = p.mz + max(-sr * x0, -sr * x1, -sr * x0 + cr * T, -sr * x1 + cr * T)
+        c.fillRect((wx0 + edge) * unit, (wz0 + edge) * unit, max(1.5, (wx1 - wx0) * unit), max(1.5, (wz1 - wz0) * unit))
       }
     }
     for (let ly = 0; ly < h; ly++) {
@@ -1243,11 +1078,14 @@ function savingPlaceInn(i) {
     notifyEdit(savingMarkErrorMsg(res.error))
     return
   }
-  commit(new Map(), new Map(), null, beforeBuildings)
+  // What came with the house was not in the world before, so the step does not know of it.
+  const own = savingLostThingsCount({ removed: [[0, info.building]], added: worldBuildings.map((b) => [0, b]) })
+  const lost = own + commit(new Map(), new Map(), null, beforeBuildings)
   if (!placing) focusInn(i)
   part = 0
   buildingView('plan')
   stamped(i, info.cells)
+  if (lost > 0) notifyEdit(savingLostNote(lost) + '。ちがったら「1つもどす」で取り消せるよ')
   drawEditor()
   roomFitBox(info.left, info.top, info.left + info.w, info.top + info.h)
 }
@@ -1302,13 +1140,18 @@ function savingArriveGoals(i, leftGoals) {
   const collect = (c) => {
     const cl = plan.byCell.get(c)
     const list = cl?.thingsByCell.get(c)
-    if (list) for (const entry of list) pieceIds.add(entry.thing.piece)
+    if (list) {
+      for (const entry of list) {
+        pieceIds.add(entry.thing.piece)
+        for (const sm of Array.isArray(entry.thing.on) ? entry.thing.on : []) pieceIds.add(sm.piece)
+      }
+    }
   }
   collect(i)
   for (const n of [i + 1, i - 1, i + W, i - W]) {
     if (valid(n) && abs((n % W) - (i % W)) <= 1 && roomCanCross(i, n)) collect(n)
   }
-  return leftGoals.filter((g) => [...pieceIds].some((pid) => goalMatchesPiece(g, pid, BuildingCatalog)))
+  return leftGoals.filter((g) => [...pieceIds].some((pid) => goalMatchesPiece(g, pid)))
 }
 
 function savingMakeWork() {
@@ -1316,15 +1159,14 @@ function savingMakeWork() {
   const present = made.problem ? [] : savingPresentGoals(made.building)
   const msg =
     BUILDING_WORDS[made.problem]?.() ??
-    (present.length
-      ? null
-      : OLD_GOAL_ORDER.map(goalWord).join('・') + 'のどれかを置くと、作品にできます。あそぶ人がそれをさがします。')
+    (present.length ? null : '家具を 1 つ以上置くと、作品にできます。あそぶ人がそれをさがします。')
   if (msg) {
     showWorks('list', { message: msg })
     return
   }
   const reached = reachBuilding(made.building, BuildingCatalog)
   const canReach = (g) => reached.ok && reached.goalReached(g)
+  const uses = savingUses()
   showWorks('form', {
     rows: made.rows,
     building: made.building,
@@ -1333,7 +1175,7 @@ function savingMakeWork() {
     origin: originOf(made),
     title: '',
     author: kept[0]?.work.author ?? '',
-    use: SAVING_USES.includes(made.building.use) ? made.building.use : SAVING_USES[0],
+    use: uses.includes(made.building.use) ? made.building.use : uses[0],
     note: '',
     goals: present.filter(canReach).slice(0, LIMITS.goals),
   })

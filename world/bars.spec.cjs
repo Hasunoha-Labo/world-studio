@@ -161,7 +161,7 @@ const STATES = {
     await page.evaluate(() => {
       buildingView('plan')
       choosePart(BED)
-      const [u, v] = centerOf(cell(760, 757))
+      const [u, v] = centerOf(sampleSite + W)
       beginAim({ offsetX: u, offsetY: v, pointerId: 9, button: 0 })
       endAim({ type: 'pointerup' })
     })

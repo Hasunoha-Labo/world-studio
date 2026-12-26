@@ -1,0 +1,422 @@
+/* Game furniture list, hand preview, and selection controls (issue #19, page unit 3).
+   Included in the page only when ROOM_MEASURES is enabled in world/build.py. */
+
+#furnSheet,
+main:not(.furnChosen) #nudge :is(#furnTurn, #furnRemove),
+#nudge button[hidden] {
+  display: none;
+}
+
+/* Selection action bar (desktop + phone): arrows, turn, clear away. */
+.editing.furnChosen:not(.playing, .placing) #nudge {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  pointer-events: auto;
+  grid-area: notice;
+  align-self: end;
+  justify-self: end;
+  z-index: 3;
+}
+.editing.furnChosen:not(.playing, .placing) #nudge :is(button, #furnTurn, #furnRemove):not([hidden]) {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+  border-radius: 11px;
+  background: #ffe9b8;
+  color: #0c302f;
+}
+.editing.furnChosen:not(.playing, .placing) #nudge #furnTurn:not([hidden]) {
+  background: #dff1ea;
+}
+.editing.furnChosen:not(.playing, .placing) #nudge #furnRemove:not([hidden]) {
+  background: #fbe3dc;
+}
+.editing.furnChosen:not(.playing, .placing) #nudge svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.editing.furnChosen.fresh:not(.playing, .placing) :is(#nudge, #nudge button) {
+  pointer-events: none;
+}
+
+/* Desktop floating furniture sheet above the bottom bar. */
+.editing.building.furn-sheet #bars #furnSheet {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-area: scene;
+  align-self: end;
+  justify-self: center;
+  width: min(100%, 620px);
+  height: min(56vh, 344px);
+  gap: 6px;
+  padding: 8px;
+  z-index: 3;
+  pointer-events: auto;
+}
+
+#furnTabsWrap {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+  min-height: 0;
+}
+#furnTabs {
+  display: grid;
+  grid-template-rows: repeat(2, 44px);
+  grid-auto-flow: column;
+  grid-auto-columns: 44px;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+#furnTabs::-webkit-scrollbar {
+  display: none;
+}
+#furnTabs button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 2px;
+  border-radius: 10px;
+  background: #eef5f3;
+  color: #14302d;
+}
+#furnTabs button[aria-pressed='true'] {
+  background: #123f3b;
+  color: #fff;
+}
+#furnTabs canvas,
+#furnTabs svg {
+  width: 36px;
+  height: 36px;
+  display: block;
+  pointer-events: none;
+}
+#furnTabsMore {
+  flex: none;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  background: #e8f2ee;
+  color: #14302d;
+  font-size: 22px;
+  line-height: 1;
+}
+
+#furnStatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: #fff3d6;
+  color: #4a3110;
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+#furnStatus[hidden] {
+  display: none;
+}
+#furnStatus button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #124244;
+  color: #fff;
+  font-size: 12.5px;
+}
+#furnStatus button[hidden] {
+  display: none;
+}
+
+#furnBody {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 0 0 4px;
+}
+#furnBody.tiles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: 84px;
+  gap: 4px;
+  align-content: start;
+}
+#furnBody.struct {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: minmax(64px, auto);
+  gap: 5px;
+  align-content: start;
+}
+#furnBody .tile {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 2px;
+  border-radius: 11px;
+  background: #f4f8f6;
+}
+#furnBody .tile canvas {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+  pointer-events: none;
+}
+#furnBody .tile[aria-pressed='true'] {
+  background: #fff3c9;
+  box-shadow: inset 0 0 0 3px #e8a52b;
+}
+#furnBody .struct-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 58px;
+  padding: 4px 2px;
+  border-radius: 11px;
+  background: #eef5f3;
+  color: #14302d;
+  font-size: 13px;
+  line-height: 1.15;
+}
+#furnBody .struct-btn[aria-pressed='true'] {
+  background: #123f3b;
+  color: #fff;
+}
+#furnBody .struct-btn svg {
+  width: 32px;
+  height: 30px;
+  display: block;
+  pointer-events: none;
+}
+
+/* Desktop furniture opener button inside #parts. */
+#parts #furnOpen {
+  background: #def3e9;
+  color: #07645c;
+}
+#parts #furnOpen svg {
+  width: 28px;
+  height: 28px;
+  display: block;
+}
+#parts #furnOpen[aria-expanded='true'] {
+  background: #123f3b;
+  color: #fff;
+}
+
+/* Hand button when holding a game furniture piece. */
+#hand #held.furn {
+  position: relative;
+  padding: 0;
+}
+#hand #held.furn canvas {
+  width: 48px;
+  height: 48px;
+  display: block;
+  pointer-events: none;
+}
+#hand #held.furn[aria-pressed='true']::after {
+  content: '↻';
+  position: absolute;
+  right: 3px;
+  top: 1px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: #ffe9b8;
+}
+
+/* Work form & play goal thumbnails rendered from the game's furniture models. */
+.chips canvas.goal-pic,
+#playGoals canvas.goal-pic {
+  width: 24px;
+  height: 24px;
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+}
+
+/* ---- Phone upright & narrow screens (same breakpoint as bars.css / dock.js). */
+@media (max-width: 680px), (max-height: 560px) {
+  .editing.building.sheet-tools #bars .strip:has(> #parts) {
+    display: none;
+  }
+  .editing.building.furn-sheet #bars #furnSheet {
+    grid-area: auto;
+    grid-row: 1 / 4;
+    grid-column: 1 / -1;
+    align-self: end;
+    justify-self: stretch;
+    width: auto;
+    height: var(--furn-sheet, 274px);
+    gap: 4px;
+    padding: 5px;
+  }
+  .editing.building.furn-sheet #bars #modes {
+    margin-bottom: calc(var(--furn-sheet, 274px) + 6px);
+  }
+  .editing.building.furn-sheet #steps :is(#redo, #compare) {
+    margin-bottom: calc(var(--furn-sheet, 274px) + 70px);
+  }
+  .editing.building.furn-sheet :is(#notice, #nudge) {
+    visibility: hidden;
+  }
+  .editing.furnChosen:not(.playing, .placing) #nudge {
+    grid-area: last;
+    justify-self: end;
+    align-self: auto;
+  }
+  .editing.furnChosen:not(.playing, .placing) #nudge button:not([hidden]) {
+    width: 52px;
+    height: 44px;
+  }
+  .editing.building #furnBody.tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: 82px;
+  }
+  .editing.building #furnBody.struct {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: 64px;
+  }
+  /* At 390px wide, 8 columns x 44px + 7 x 2px = 366px fits all 16 tabs in 2 rows without scrolling. */
+  .editing.building #furnTabs {
+    gap: 2px;
+  }
+}
+
+/* Fit all 16 tabs in 2 rows without scrolling down to 368px wide (e.g. 375px phones), keeping 44x44 buttons. */
+@media (max-width: 389px) and (min-width: 368px) {
+  .editing.building.furn-sheet #bars #furnSheet {
+    padding-inline: 3px;
+  }
+  .editing.building #furnTabs {
+    column-gap: 0;
+  }
+}
+
+/* Very narrow upright phones: keep 2 rows of tabs and fit all 6 selection buttons cleanly inside 320px. */
+@media (max-width: 359px) {
+  .editing.building #bars {
+    --furn-sheet: clamp(220px, 100dvh - 254px, 274px);
+  }
+  .editing.furnChosen:not(.playing, .placing) #nudge {
+    gap: 2px;
+    padding: 3px;
+  }
+  .editing.furnChosen:not(.playing, .placing) #nudge :is(button, #furnTurn, #furnRemove):not([hidden]) {
+    width: 46px;
+    height: 44px;
+  }
+}
+
+/* ---- Phone sideways (landscape): sheet stands at the right beside the room, tabs in 3 columns down its left. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .editing.building.furn-sheet #bars #furnSheet {
+    grid-template:
+      'tabs status' auto
+      'tabs body' minmax(0, 1fr) / auto minmax(0, 1fr);
+    grid-row: 1 / -1;
+    grid-column: 2 / 4;
+    justify-self: end;
+    align-self: stretch;
+    width: min(calc(100% - 216px), 400px);
+    height: auto;
+    padding: 5px;
+    gap: 5px;
+  }
+  .editing.building.furn-sheet #bars #modes {
+    grid-row: 1;
+    grid-column: 2 / 4;
+    align-self: start;
+    justify-self: start;
+    width: auto;
+    margin: 0;
+  }
+  .editing.building.furn-sheet #steps :is(#redo, #compare) {
+    grid-area: last;
+    align-self: auto;
+    margin: 0;
+  }
+  .editing.building.furn-sheet #notice {
+    visibility: hidden;
+  }
+  .editing.building.furn-sheet #nudge {
+    visibility: visible;
+  }
+  .editing.furnChosen:not(.playing, .placing) #nudge {
+    gap: 2px;
+    padding: 1px;
+  }
+  .editing.furnChosen:not(.playing, .placing) #nudge button:not([hidden]) {
+    width: 44px;
+    height: 44px;
+  }
+  .editing.building #furnTabsWrap {
+    grid-area: tabs;
+    flex-direction: column;
+  }
+  .editing.building #furnTabs {
+    grid-template-rows: none;
+    grid-template-columns: repeat(3, 44px);
+    grid-auto-flow: row;
+    grid-auto-rows: 44px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    gap: 2px;
+  }
+  .editing.building #furnTabsMore {
+    width: auto;
+    height: 44px;
+  }
+  .editing.building #furnStatus {
+    grid-area: status;
+  }
+  .editing.building #furnBody {
+    grid-area: body;
+  }
+  .editing.building #furnBody.tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: 76px;
+  }
+  .editing.building #furnBody.struct {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 58px;
+  }
+}
+
+@media (max-width: 760px) and (max-height: 560px) and (orientation: landscape) {
+  .editing.building #furnBody.tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 74px;
+  }
+}

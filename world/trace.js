@@ -9,13 +9,16 @@ function notifyEdit(text) {
   trace = null
   request()
 }
-// The sentence in the notice. It is written in its parts, and a line breaks between two of them.
+// The sentence in the notice. It is written in its parts, and a line breaks between two of them. A part that is longer
+// than a line of a phone breaks anywhere, and the next one goes on behind it: there is room for three lines.
 let written = ''
+const LINE = 26 // letters
 function writeSentence(text) {
   if (text === written) return
   written = text
+  const parts = text.match(/[^・。：]+[・。：]*|[・。：]+[^・。：]*/g) ?? []
   $('instruction').replaceChildren(
-    ...(text.match(/[^・。：（]+[・。：]*|[・。：（]+[^・。：（]*/g) ?? []).map((words) => {
+    ...(parts.some((words) => words.length > LINE) ? [text] : parts).map((words) => {
       const span = document.createElement('span')
       span.textContent = words
       return span
@@ -34,7 +37,7 @@ function wireTrace() {
     )
 }
 
-const GROUND_WORDS = { 0: '草地', 1: '道', 3: '水', 5: '石だたみ' }
+const GROUND_WORDS = { 0: '草地', 1: '道', 2: '土', 3: '水', 5: '岩はだ', 6: '車道', 7: '歩道' }
 const groundWord = (g) => GROUND_WORDS[g] ?? '地面'
 const toolWord = (o) => palette.find(([id]) => objects[id] === o)[1]
 // What stands on a cell that holds value v, in the word on its button; '' for bare ground.
@@ -102,7 +105,8 @@ function showStep(action, undo) {
   const bTrace = ROOM_MEASURES && action.buildings ? savingStepTrace(action, undo) : null
   const cells = stepCells(action)
   const baseWords = changeWords(steps, action.elevations.length > 0, undo)
-  const combinedWords = [bTrace?.words, baseWords].filter(Boolean).join('・')
+  const combinedWords =
+    [bTrace?.words, baseWords].filter(Boolean).join('・') || '名前が' + (undo ? 'もどりました' : 'また変わりました')
   const words = action.views ? (undo ? '読みこむ前の世界にもどりました' : '読みこんだ世界になりました') : combinedWords
   // The bars are as they stay before it is measured what they leave free.
   drawEditor()

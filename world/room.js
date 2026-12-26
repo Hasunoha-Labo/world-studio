@@ -18,7 +18,6 @@
 
 const ROOM_FLOOR_H = 2 / 32 // 0.0625 m: crisp raised plank surface above grass
 const ROOM_WALL_H = 40 / 32 // 1.25 m: tools/art/exterior/parts.py HEIGHT=40
-const ROOM_WALL_T = 4 / 32 // 0.125 m: tools/art/exterior/parts.py SKIN=4
 const ROOM_CUT_H = 8 / 32 // 0.25 m: tools/art/exterior/sets/walls.py _rails y<8
 const ROOM_DOOR_W = 22 / 32 // 0.6875 m: tools/art/exterior/parts.py DOORWAY=(11, 32)
 const ROOM_DOOR_H = 32 / 32 // 1.0 m: tools/art/exterior/parts.py DOORWAY=(11, 32)
@@ -38,7 +37,6 @@ const ROOM_STEP_MS = 1000 / ROOM_WALK_SPEED_MPS // 416.67 ms per 1 m cell
 const ROOM_STRIDE_FRAMES = 16.5
 
 const ROOM_ROOF_DROP = 2.35 - (ROOM_FLOOR_H + ROOM_WALL_H) // seats today's roof onto 1.25 m walls (temporary until unit 4)
-const ROOM_FURN_SHIFT = ROOM_FLOOR_H - 0.118 // seats today's furniture onto ROOM_FLOOR_H (temporary until unit 3)
 
 const ROOM_SIDES = [
   [0, 1], // 0: south
@@ -53,6 +51,9 @@ const ROOM_BARRIER_RANK = { d: 1, w: 2, '#': 3 }
 let roomPickedKind = '' // 'floor' | 'panel' | 'solid' | 'furniture' | 'roof' | ''
 let roomPickedBarrier = '' // 'wall' | 'window' | 'door' | ''
 let roomPickedThing = null // { bIdx, tIdx, thing } | null
+let roomPickedWallDepth = -Infinity // camera depth of closest wall/solid/roof hit at last pick
+let roomPickedHits = [] // all unoccluded furniture/tabletop ray hits at last pick, front-to-back
+let roomPickedDoorAir = false // true when last pick fell back to open doorway air (only floor/ground behind)
 
 // ---- Startup: scale figure meshes and create secondary eraser preview SVG path.
 let roomScaledFigures = false
@@ -109,61 +110,106 @@ function roomCompileCluster(rows, walls) {
     return walls.covers(bx, bz) ? [bx, bz] : [ax, az]
   }
 
-  // North edges: horizontal segment at y = ly, x in [lx, lx + 1].
+  const T = WALL_THICKNESS_IN
+  const isRoom = (x, y) => walls.covers(x, y) && !walls.isSolid(x, y)
+
+  // Each covered non-solid cell draws its own 0.125 m slab along each bounded wall edge (outer wall = 1 slab,
+  // inner wall = 2 back-to-back slabs, solid cells get none, uncovered cells never get any).
+  // One ownership rule for corners: horizontal (N/S) edges own every 0.125 m corner square they meet — both
+  // inside a cell (where vertical W/E slabs start behind N/S) and at reflex corners (where a cell has neither
+  // adjacent wall of its own, yet two perpendicular walls meet that vertex). The corner square inherits that
+  // horizontal panel's cut height, colour, and owner cell.
+
+  // North edges: horizontal border at z = ly, x in [lx, lx + 1].
   for (let ly = 0; ly <= h; ly++) {
     for (let lx = 0; lx < w; lx++) {
       const kind = walls.northEdge(lx, ly)
       if (!kind) continue
       const northCov = walls.covers(lx, ly - 1)
       const southCov = walls.covers(lx, ly)
-      // Outward side index: 2 (north) if north is outside, 0 (south) if south is outside, -1 if interior partition.
       const outSide = !northCov && southCov ? 2 : northCov && !southCov ? 0 : -1
-      const zOff = outSide === 2 ? ROOM_WALL_T / 2 : outSide === 0 ? -ROOM_WALL_T / 2 : 0
       const [ox, oz] = ownerOf(lx, ly - 1, lx, ly)
-      // Extend interior partitions slightly at ends where they meet a perpendicular wall so corners close cleanly.
-      const extW = outSide < 0 && (walls.westEdge(lx, ly) || walls.westEdge(lx, ly - 1)) ? ROOM_WALL_T / 2 : 0
-      const extE = outSide < 0 && (walls.westEdge(lx + 1, ly) || walls.westEdge(lx + 1, ly - 1)) ? ROOM_WALL_T / 2 : 0
+      const slabs = []
+      const sw =
+        isRoom(lx - 1, ly) &&
+        !walls.northEdge(lx - 1, ly) &&
+        !walls.westEdge(lx, ly) &&
+        Boolean(walls.westEdge(lx, ly - 1))
+      const se =
+        isRoom(lx + 1, ly) &&
+        !walls.northEdge(lx + 1, ly) &&
+        !walls.westEdge(lx + 1, ly) &&
+        Boolean(walls.westEdge(lx + 1, ly - 1))
+      if (isRoom(lx, ly)) {
+        slabs.push({ rot: 0, u0: sw ? -T : 0, u1: se ? 1 + T : 1 })
+      } else {
+        if (sw) slabs.push({ rot: 0, u0: -T, u1: 0 })
+        if (se) slabs.push({ rot: 0, u0: 1, u1: 1 + T })
+      }
+      const nw =
+        isRoom(lx - 1, ly - 1) &&
+        !walls.northEdge(lx - 1, ly) &&
+        !walls.westEdge(lx, ly - 1) &&
+        Boolean(walls.westEdge(lx, ly))
+      const ne =
+        isRoom(lx + 1, ly - 1) &&
+        !walls.northEdge(lx + 1, ly) &&
+        !walls.westEdge(lx + 1, ly - 1) &&
+        Boolean(walls.westEdge(lx + 1, ly))
+      if (isRoom(lx, ly - 1)) {
+        slabs.push({ rot: PI, u0: ne ? -T : 0, u1: nw ? 1 + T : 1 })
+      } else {
+        if (ne) slabs.push({ rot: PI, u0: -T, u1: 0 })
+        if (nw) slabs.push({ rot: PI, u0: 1, u1: 1 + T })
+      }
       panels.push({
-        axis: 0, // horizontal (along X)
+        axis: 0,
         lx,
         ly,
-        cx: lx + 0.5 + (extE - extW) / 2,
-        cz: ly + zOff,
-        len: 1 + extW + extE,
+        mx: lx + 0.5,
+        mz: ly,
         kind,
         outSide,
         bareInner: bareWalls && ly > 0 && ly < h,
         ox,
         oz,
+        slabs,
       })
     }
   }
 
-  // West edges: vertical segment at x = lx, y in [ly, ly + 1].
+  // West edges: vertical border at x = lx, z in [ly, ly + 1].
   for (let ly = 0; ly < h; ly++) {
     for (let lx = 0; lx <= w; lx++) {
       const kind = walls.westEdge(lx, ly)
       if (!kind) continue
       const westCov = walls.covers(lx - 1, ly)
       const eastCov = walls.covers(lx, ly)
-      // Outward side index: 3 (west) if west is outside, 1 (east) if east is outside, -1 if interior partition.
       const outSide = !westCov && eastCov ? 3 : westCov && !eastCov ? 1 : -1
-      const xOff = outSide === 3 ? ROOM_WALL_T / 2 : outSide === 1 ? -ROOM_WALL_T / 2 : 0
       const [ox, oz] = ownerOf(lx - 1, ly, lx, ly)
-      const extN = outSide < 0 && (walls.northEdge(lx, ly) || walls.northEdge(lx - 1, ly)) ? ROOM_WALL_T / 2 : 0
-      const extS = outSide < 0 && (walls.northEdge(lx, ly + 1) || walls.northEdge(lx - 1, ly + 1)) ? ROOM_WALL_T / 2 : 0
+      const slabs = []
+      if (isRoom(lx, ly)) {
+        const trimN = Boolean(walls.northEdge(lx, ly))
+        const trimS = Boolean(walls.northEdge(lx, ly + 1))
+        slabs.push({ rot: PI / 2, u0: trimS ? T : 0, u1: trimN ? 1 - T : 1 })
+      }
+      if (isRoom(lx - 1, ly)) {
+        const trimN = Boolean(walls.northEdge(lx - 1, ly))
+        const trimS = Boolean(walls.northEdge(lx - 1, ly + 1))
+        slabs.push({ rot: -PI / 2, u0: trimN ? T : 0, u1: trimS ? 1 - T : 1 })
+      }
       panels.push({
-        axis: 1, // vertical (along Z)
+        axis: 1,
         lx,
         ly,
-        cx: lx + xOff,
-        cz: ly + 0.5 + (extS - extN) / 2,
-        len: 1 + extN + extS,
+        mx: lx,
+        mz: ly + 0.5,
         kind,
         outSide,
         bareInner: bareWalls && lx > 0 && lx < w,
         ox,
         oz,
+        slabs,
       })
     }
   }
@@ -230,32 +276,54 @@ function roomFloorBoxes() {
   return boxes
 }
 
-// Boxes for a wall/window/door panel of length `len` along X, thickness ROOM_WALL_T along Z, base at y=0.
-// When `cut` is true, nothing extends above ROOM_FLOOR_H + ROOM_CUT_H and nothing hangs in the air.
-function roomPanelBoxes(kind, cut, len = 1, partition = false) {
-  const t = ROOM_WALL_T
+// A piece of a panel that only fills a corner beside its edge has no share of the edge's door or window.
+const roomSlabKind = (panel, { u0, u1 }) => (u1 <= 0 || u0 >= 1 ? 'wall' : panel.kind)
+const roomSlabKey = (kind, cut, partition, u0, u1) =>
+  `rp:${kind}:${cut ? 1 : 0}:${partition ? 1 : 0}:${u0.toFixed(4)}:${u1.toFixed(4)}`
+
+// Boxes for one per-cell wall slab of depth WALL_THICKNESS_IN (0.125 m) in local frame:
+// X in [u0 - 0.5, u1 - 0.5] (opening always centered at X = 0), Z in [0, WALL_THICKNESS_IN] (0 = border, +Z = room interior).
+// Top/cap rails match slab depth exactly (zero overhang -> zero coplanar overlap and zero protrusion into uncovered cells).
+// Window sills, mullions, glass, and door thresholds stay flush on Z = 0 and extend only into the room (+Z).
+function roomSlabBoxes(kind, cut, partition = false, u0 = 0, u1 = 1) {
+  const skind = roomSlabKind({ kind }, { u0, u1 })
+  const t = WALL_THICKNESS_IN
+  const zMid = t / 2
   const f = ROOM_FLOOR_H
-  const key = `rp:${kind}:${cut ? 1 : 0}:${len.toFixed(4)}:${partition ? 1 : 0}`
+  const key = roomSlabKey(skind, cut, partition, u0, u1)
   if (roomBoxCache.has(key)) return roomBoxCache.get(key)
   const boxes = []
   const body = partition ? 0xe8d0a4 : cream
   const trim = partition ? 0x9c6e46 : oak
   const ledge = partition ? 0xc49562 : honey
+  const x0 = u0 - 0.5
+  const x1 = u1 - 0.5
+  const len = x1 - x0
+  const xMid = (x0 + x1) / 2
+  const pushSplit = (openW, yMid, h, color) => {
+    const leftW = -openW / 2 - x0
+    const rightW = x1 - openW / 2
+    if (leftW > 0.005) boxes.push([x0 + leftW / 2, yMid, zMid, leftW, h, t, color])
+    if (rightW > 0.005) boxes.push([x1 - rightW / 2, yMid, zMid, rightW, h, t, color])
+  }
 
   if (cut) {
     const h = ROOM_CUT_H
     const capH = 0.05
-    if (kind === 'door') {
-      const jambW = (len - ROOM_DOOR_W) / 2
-      if (jambW > 0.01) {
-        boxes.push([-(len - jambW) / 2, f + h / 2, 0, jambW, h, t, trim])
-        boxes.push([(len - jambW) / 2, f + h / 2, 0, jambW, h, t, trim])
-      }
-      // Threshold flush on the floor: nothing hangs in the air.
-      boxes.push([0, f + 0.02, 0, ROOM_DOOR_W, 0.04, t * 1.1, 0x9e4b36])
+    if (skind === 'door') {
+      pushSplit(ROOM_DOOR_W, f + h / 2, h, trim)
+      boxes.push([0, f + 0.02, zMid + 0.003, ROOM_DOOR_W, 0.04, t + 0.006, 0x9e4b36])
     } else {
-      boxes.push([0, f + (h - capH) / 2, 0, len, h - capH, t, trim])
-      boxes.push([0, f + h - capH / 2, 0, len, capH, t + 0.012, kind === 'window' ? 0x4b7799 : ledge])
+      boxes.push([xMid, f + (h - capH) / 2, zMid, len, h - capH, t, trim])
+      if (skind === 'window') {
+        const w0 = max(x0, -0.5)
+        const w1 = min(x1, 0.5)
+        boxes.push([(w0 + w1) / 2, f + h - capH / 2, zMid, w1 - w0, capH, t, 0x4b7799])
+        if (x0 < -0.5 - 0.005) boxes.push([(x0 - 0.5) / 2, f + h - capH / 2, zMid, -0.5 - x0, capH, t, ledge])
+        if (x1 > 0.5 + 0.005) boxes.push([(0.5 + x1) / 2, f + h - capH / 2, zMid, x1 - 0.5, capH, t, ledge])
+      } else {
+        boxes.push([xMid, f + h - capH / 2, zMid, len, capH, t, ledge])
+      }
     }
     roomBoxCache.set(key, boxes)
     return boxes
@@ -264,40 +332,27 @@ function roomPanelBoxes(kind, cut, len = 1, partition = false) {
   const H = ROOM_WALL_H
   const baseH = 5 / 32 // tools/art/exterior/parts.py BASE=5
   const topRailH = 4 / 32
-  if (kind === 'wall') {
-    boxes.push([0, f + baseH / 2, 0, len, baseH, t, trim])
-    boxes.push([0, f + baseH + (H - baseH - topRailH) / 2, 0, len, H - baseH - topRailH, t, body])
-    boxes.push([0, f + H - topRailH / 2, 0, len, topRailH, t + 0.01, trim])
-  } else if (kind === 'window') {
-    const sideW = (len - ROOM_WIN_W) / 2
-    // Lower wall below sill (0..ROOM_WIN_LOW).
-    boxes.push([0, f + baseH / 2, 0, len, baseH, t, trim])
-    boxes.push([0, f + (baseH + ROOM_WIN_LOW) / 2, 0, len, ROOM_WIN_LOW - baseH, t, body])
-    // Left and right pillars beside window opening.
+  if (skind === 'wall') {
+    boxes.push([xMid, f + baseH / 2, zMid, len, baseH, t, trim])
+    boxes.push([xMid, f + baseH + (H - baseH - topRailH) / 2, zMid, len, H - baseH - topRailH, t, body])
+    boxes.push([xMid, f + H - topRailH / 2, zMid, len, topRailH, t, trim])
+  } else if (skind === 'window') {
+    boxes.push([xMid, f + baseH / 2, zMid, len, baseH, t, trim])
+    boxes.push([xMid, f + (baseH + ROOM_WIN_LOW) / 2, zMid, len, ROOM_WIN_LOW - baseH, t, body])
     const openH = ROOM_WIN_HIGH - ROOM_WIN_LOW
-    if (sideW > 0.01) {
-      boxes.push([-(len - sideW) / 2, f + ROOM_WIN_LOW + openH / 2, 0, sideW, openH, t, body])
-      boxes.push([(len - sideW) / 2, f + ROOM_WIN_LOW + openH / 2, 0, sideW, openH, t, body])
-    }
-    // Header above window (ROOM_WIN_HIGH..H - topRailH), stacked below top rail to avoid coplanar z-fighting.
+    pushSplit(ROOM_WIN_W, f + ROOM_WIN_LOW + openH / 2, openH, body)
     const headH = H - topRailH - ROOM_WIN_HIGH
-    boxes.push([0, f + ROOM_WIN_HIGH + headH / 2, 0, len, headH, t, body])
-    boxes.push([0, f + H - topRailH / 2, 0, len, topRailH, t + 0.01, trim])
-    // Recessed glass, frame, mullions, and sill.
-    boxes.push([0, f + ROOM_WIN_LOW + openH / 2, 0, ROOM_WIN_W, openH, t * 0.55, 0x3b6787])
-    boxes.push([0, f + ROOM_WIN_LOW + openH / 2, 0, 0.04, openH, t + 0.02, trim])
-    boxes.push([0, f + ROOM_WIN_LOW + openH / 2, 0, ROOM_WIN_W, 0.04, t + 0.02, trim])
-    boxes.push([0, f + ROOM_WIN_LOW, 0, ROOM_WIN_W + 0.08, 0.055, t + 0.06, ledge])
+    boxes.push([xMid, f + ROOM_WIN_HIGH + headH / 2, zMid, len, headH, t, body])
+    boxes.push([xMid, f + H - topRailH / 2, zMid, len, topRailH, t, trim])
+    boxes.push([0, f + ROOM_WIN_LOW + openH / 2, t * 0.275, ROOM_WIN_W, openH, t * 0.55, 0x3b6787])
+    boxes.push([0, f + ROOM_WIN_LOW + openH / 2, zMid + 0.005, 0.04, openH, t + 0.01, trim])
+    boxes.push([0, f + ROOM_WIN_LOW + openH / 2, zMid + 0.005, ROOM_WIN_W, 0.04, t + 0.01, trim])
+    boxes.push([0, f + ROOM_WIN_LOW, zMid + 0.015, ROOM_WIN_W + 0.08, 0.055, t + 0.03, ledge])
   } else {
-    // Door: jambs on left & right, lintel above ROOM_DOOR_H, floor threshold.
-    const jambW = (len - ROOM_DOOR_W) / 2
-    if (jambW > 0.01) {
-      boxes.push([-(len - jambW) / 2, f + ROOM_DOOR_H / 2, 0, jambW, ROOM_DOOR_H, t, trim])
-      boxes.push([(len - jambW) / 2, f + ROOM_DOOR_H / 2, 0, jambW, ROOM_DOOR_H, t, trim])
-    }
+    pushSplit(ROOM_DOOR_W, f + ROOM_DOOR_H / 2, ROOM_DOOR_H, trim)
     const lintelH = H - ROOM_DOOR_H
-    boxes.push([0, f + ROOM_DOOR_H + lintelH / 2, 0, len, lintelH, t, trim])
-    boxes.push([0, f + 0.02, 0, ROOM_DOOR_W, 0.04, t * 1.1, 0x9e4b36])
+    boxes.push([xMid, f + ROOM_DOOR_H + lintelH / 2, zMid, len, lintelH, t, trim])
+    boxes.push([0, f + 0.02, zMid + 0.003, ROOM_DOOR_W, 0.04, t + 0.006, 0x9e4b36])
   }
   roomBoxCache.set(key, boxes)
   return boxes
@@ -319,17 +374,6 @@ function roomSolidBoxes(solid, cut) {
   if (!cut && !solid.pocket) {
     boxes.push([0, f + (h - capH) * 0.5, 0, w + 0.008, (h - capH) * 0.62, w + 0.008, cream])
   }
-  roomBoxCache.set(key, boxes)
-  return boxes
-}
-
-// Existing old furniture (kept as-is until unit 3), seated flush on ROOM_FLOOR_H.
-function roomFurnBoxes(o) {
-  const key = 'rfurn:' + o
-  if (roomBoxCache.has(key)) return roomBoxCache.get(key)
-  const boxes = partBoxes(o)
-    .slice(5)
-    .map(([x, y, z, w, h, d, c]) => [x, y + ROOM_FURN_SHIFT, z, w, h, d, c])
   roomBoxCache.set(key, boxes)
   return boxes
 }
@@ -394,19 +438,21 @@ function roomDrawCluster(cluster, x0, z0, x1, z1, span, open) {
       if (cluster.fireCells.has(i)) roomPushGroup('rchimney', roomChimneyBoxes(), x + 0.5, y, z + 0.5, 0)
     }
   }
-  savingDrawClusterThings(cluster, x0, z0, x1, z1, span)
+  furnDrawClusterThings(cluster, x0, z0, x1, z1, span, open)
 
   for (const panel of cluster.panels) {
-    const wx = minX + panel.cx
-    const wz = minZ + panel.cz
+    const wx = minX + panel.mx
+    const wz = minZ + panel.mz
     if (wx < x0 - 1.5 || wx > x1 + 1.5 || wz < z0 - 1.5 || wz > z1 + 1.5) continue
     const cut = roomPanelCut(panel, open)
     const partition = panel.outSide < 0
     const ownerCell = cell(minX + panel.ox, minZ + panel.oz)
     const y = span < 95 ? centerStep(ownerCell) : -1
-    const boxes = roomPanelBoxes(panel.kind, cut, panel.len, partition)
-    const key = `rp:${panel.kind}:${cut ? 1 : 0}:${panel.len.toFixed(4)}:${partition ? 1 : 0}`
-    roomPushGroup(key, boxes, wx, y, wz, panel.axis ? PI / 2 : 0)
+    for (const slab of panel.slabs) {
+      const skind = roomSlabKind(panel, slab)
+      const boxes = roomSlabBoxes(skind, cut, partition, slab.u0, slab.u1)
+      roomPushGroup(roomSlabKey(skind, cut, partition, slab.u0, slab.u1), boxes, wx, y, wz, slab.rot)
+    }
   }
 
   for (const solid of cluster.solids) {
@@ -439,10 +485,133 @@ function roomDrawStampPreview(span) {
   }
 }
 
+function roomCamDepth(wx, wy, wz) {
+  return wy * sin(camera.p) + (-wx * sin(camera.a) + wz * cos(camera.a)) * cos(camera.p)
+}
+
+function roomRayBoxesTop(boxes, cx, base, cz, rot, ox, oz, vx, vz, minY) {
+  let best = -Infinity
+  const c = cos(rot)
+  const s = sin(rot)
+  for (const [bx, by, bz, w, h, d] of boxes) {
+    let low = max(minY, base + by - h / 2)
+    let top = base + by + h / 2
+    if (top <= low) continue
+    const u = cx + (c * bx + s * bz) - ox
+    const v = cz + (-s * bx + c * bz) - oz
+    const rx = (abs(c) * w + abs(s) * d) / 2
+    const rz = (abs(s) * w + abs(c) * d) / 2
+    if (abs(vx) < 1e-10) {
+      if (abs(u) > rx) continue
+    } else {
+      const near = (u - rx) / vx
+      const far = (u + rx) / vx
+      low = max(low, min(near, far))
+      top = min(top, max(near, far))
+    }
+    if (abs(vz) < 1e-10) {
+      if (abs(v) > rz) continue
+    } else {
+      const near = (v - rz) / vz
+      const far = (v + rz) / vz
+      low = max(low, min(near, far))
+      top = min(top, max(near, far))
+    }
+    if (top >= low && top > best) best = top
+  }
+  return best
+}
+
+const ROOM_DOOR_PICK_BOX = [
+  [0, ROOM_FLOOR_H + ROOM_DOOR_H / 2, WALL_THICKNESS_IN / 2, ROOM_DOOR_W, ROOM_DOOR_H, WALL_THICKNESS_IN],
+]
+
+// Visits every opaque barrier (roofs when closed, panels, uncut door openings, solids) in [x0..x1, z0..z1].
+// Returning true from `visit` stops early (used by roomWallBlocksPoint); roomPickPart scans all.
+function roomEachBarrier(plan, x0, z0, x1, z1, open, visit) {
+  for (const cluster of plan.clusters) {
+    const { minX, minZ, width: cw, depth: ch } = cluster
+    if (minX + cw < x0 || minX > x1 || minZ + ch < z0 || minZ > z1) continue
+    if (!open) {
+      for (const i of cluster.cells) {
+        const [x, z] = pos(i)
+        if (x < x0 || x > x1 || z < z0 || z > z1) continue
+        if (visit(roomRoofOver(x, z)[1], x + 0.5, centerStep(i) * zoomY, z + 0.5, 0, i, 'roof', '', true)) return true
+      }
+    }
+    for (const panel of cluster.panels) {
+      const wx = minX + panel.mx
+      const wz = minZ + panel.mz
+      if (wx < x0 - 1 || wx > x1 + 1 || wz < z0 - 1 || wz > z1 + 1) continue
+      const cut = roomPanelCut(panel, open)
+      const ownerCell = cell(minX + panel.ox, minZ + panel.oz)
+      const base = centerStep(ownerCell) * zoomY
+      const partition = panel.outSide < 0
+      for (const slab of panel.slabs) {
+        const skind = roomSlabKind(panel, slab)
+        const boxes = roomSlabBoxes(skind, cut, partition, slab.u0, slab.u1)
+        if (visit(boxes, wx, base, wz, slab.rot, ownerCell, 'panel', panel.kind, false)) return true
+        if (!cut && skind === 'door') {
+          if (visit(ROOM_DOOR_PICK_BOX, wx, base, wz, slab.rot, ownerCell, 'door-air', 'door', false)) return true
+        }
+      }
+    }
+    for (const solid of cluster.solids) {
+      const wx = minX + solid.lx
+      const wz = minZ + solid.lz
+      if (wx < x0 || wx > x1 || wz < z0 || wz > z1) continue
+      const solidCell = cell(wx, wz)
+      const base = centerStep(solidCell) * zoomY
+      if (
+        visit(
+          roomSolidBoxes(solid, roomSolidCut(solid, open)),
+          wx + 0.5,
+          base,
+          wz + 0.5,
+          0,
+          solidCell,
+          'solid',
+          solid.mark,
+          false,
+        )
+      )
+        return true
+    }
+  }
+  return false
+}
+
+// Whether an opaque wall/window/door panel, solid post, or roof stands strictly between (wx, wy, wz) and the camera.
+function roomWallBlocksPoint(wx, wy, wz) {
+  const open = partsOpen()
+  const vx = (-sin(camera.a) * cos(camera.p)) / sin(camera.p)
+  const vz = (cos(camera.a) * cos(camera.p)) / sin(camera.p)
+  const ox = wx - vx * wy
+  const oz = wz - vz * wy
+  const minY = wy + 0.03
+  const high = HEIGHT_LIMIT * step + (open ? 2 : 4.2)
+  const x0 = max(0, floor(min(ox + vx * minY, ox + vx * high)) - 1)
+  const x1 = min(W - 1, floor(max(ox + vx * minY, ox + vx * high)) + 1)
+  const z0 = max(0, floor(min(oz + vz * minY, oz + vz * high)) - 1)
+  const z1 = min(H - 1, floor(max(oz + vz * minY, oz + vz * high)) + 1)
+  return roomEachBarrier(
+    roomPlan(),
+    x0,
+    z0,
+    x1,
+    z1,
+    open,
+    (boxes, cx, base, cz, rot, _cellId, kind) =>
+      kind !== 'door-air' && roomRayBoxesTop(boxes, cx, base, cz, rot, ox, oz, vx, vz, minY) > minY,
+  )
+}
+
 // ---- Ray picking: uses the exact boxes drawn, never hits cut-away air.
 function roomPickPart(px, py, gx, gz) {
   const { ox, oz, vx, vz } = sightLine(px, py)
-  let front = gx < 0 || gz < 0 ? 0 : elevation(gx, gz)
+  const groundFront = gx < 0 || gz < 0 ? 0 : elevation(gx, gz)
+  let front = groundFront
+  let wallFront = -Infinity
   let owner = null
   const open = partsOpen()
   const high = HEIGHT_LIMIT * step + (open ? 2 : 4.2)
@@ -450,6 +619,11 @@ function roomPickPart(px, py, gx, gz) {
   roomPickedKind = ''
   roomPickedBarrier = ''
   roomPickedThing = null
+  roomPickedWallDepth = -Infinity
+  roomPickedHits = []
+  roomPickedDoorAir = false
+  const furnHits = []
+  let doorAir = null
 
   const plan = stroke?.roomPlan ?? roomPlan()
   const x0 = max(0, floor(min(ox + vx * front, ox + vx * high)) - 1)
@@ -458,40 +632,26 @@ function roomPickPart(px, py, gx, gz) {
   const z1 = min(H - 1, floor(max(oz + vz * front, oz + vz * high)) + 1)
 
   const testBoxes = (boxes, cx, base, cz, rot, cellId, kind, barrier = '', roof = false, thingHit = null) => {
-    for (const [bx, by, bz, w, h, d] of boxes) {
-      let low = max(front, base + by - h / 2)
-      let top = base + by + h / 2
-      if (top <= low) continue
-      const c = cos(rot)
-      const s = sin(rot)
-      const u = cx + (c * bx + s * bz) - ox
-      const v = cz + (-s * bx + c * bz) - oz
-      const rx = (abs(c) * w + abs(s) * d) / 2
-      const rz = (abs(s) * w + abs(c) * d) / 2
-      if (abs(vx) < 1e-10) {
-        if (abs(u) > rx) continue
-      } else {
-        const near = (u - rx) / vx
-        const far = (u + rx) / vx
-        low = max(low, min(near, far))
-        top = min(top, max(near, far))
-      }
-      if (abs(vz) < 1e-10) {
-        if (abs(v) > rz) continue
-      } else {
-        const near = (v - rz) / vz
-        const far = (v + rz) / vz
-        low = max(low, min(near, far))
-        top = min(top, max(near, far))
-      }
-      if (top >= low && top > front) {
-        front = top
-        owner = cellId
-        pickedRoof = roof
-        roomPickedKind = kind
-        roomPickedBarrier = barrier
-        roomPickedThing = thingHit
-      }
+    if (kind === 'door-air') {
+      const top = roomRayBoxesTop(boxes, cx, base, cz, rot, ox, oz, vx, vz, groundFront)
+      if (top > groundFront && (!doorAir || top > doorAir.top)) doorAir = { cellId, top }
+      return
+    }
+    const minY = kind === 'floor' ? front : groundFront
+    const top = roomRayBoxesTop(boxes, cx, base, cz, rot, ox, oz, vx, vz, minY)
+    if (top <= minY) return
+    if (kind === 'panel' || kind === 'solid' || kind === 'roof') {
+      if (top > wallFront) wallFront = top
+    } else if (kind === 'furniture' && thingHit) {
+      furnHits.push({ ...thingHit, top })
+    }
+    if (top > front) {
+      front = top
+      owner = cellId
+      pickedRoof = roof
+      roomPickedKind = kind
+      roomPickedBarrier = barrier
+      roomPickedThing = thingHit
     }
   }
 
@@ -500,72 +660,76 @@ function roomPickPart(px, py, gx, gz) {
     const { minX, minZ, width: cw, depth: ch } = cluster
     if (minX + cw < x0 || minX > x1 || minZ + ch < z0 || minZ > z1) continue
 
-    // Floors and roofs.
+    // Floors.
     for (const i of cluster.cells) {
       const [x, z] = pos(i)
       if (x < x0 || x > x1 || z < z0 || z > z1) continue
-      const base = centerStep(i) * zoomY
-      testBoxes(floorB, x + 0.5, base, z + 0.5, 0, i, 'floor')
-      if (!open) {
-        testBoxes(roomRoofOver(x, z)[1], x + 0.5, base, z + 0.5, 0, i, 'roof', '', true)
-      }
+      testBoxes(floorB, x + 0.5, centerStep(i) * zoomY, z + 0.5, 0, i, 'floor')
     }
 
-    // Furniture things (single-cell and multi-cell pieces).
+    // Furniture things (single-cell, multi-cell, wall-mounted, and tabletop items).
+    // Hidden wall hangings behind cut-low walls are never pickable (condition 9 / 3-3 condition 1).
     const things = Array.isArray(cluster.building.storeys[0].things) ? cluster.building.storeys[0].things : []
     for (let tIdx = 0; tIdx < things.length; tIdx++) {
       const thing = things[tIdx]
-      const vis = savingThingVisual(thing, minX, minZ)
-      if (vis.wx < x0 - 2 || vis.wx > x1 + 2 || vis.wz < z0 - 2 || vis.wz > z1 + 2) continue
-      if (!valid(vis.ownerCell)) continue
-      const base = centerStep(vis.ownerCell) * zoomY
-      testBoxes(vis.boxes, vis.wx, base, vis.wz, vis.rot, vis.ownerCell, 'furniture', '', false, {
-        bIdx: cluster.bIdx,
-        tIdx,
-        thing,
-      })
-    }
-
-    // Wall / window / door panels from readWalls.
-    for (const panel of cluster.panels) {
-      const wx = minX + panel.cx
-      const wz = minZ + panel.cz
-      if (wx < x0 - 1 || wx > x1 + 1 || wz < z0 - 1 || wz > z1 + 1) continue
-      const cut = roomPanelCut(panel, open)
-      const ownerCell = cell(minX + panel.ox, minZ + panel.oz)
+      if (furnThingHidden(cluster, thing, open)) continue
+      const ownerCell = cell(minX + thing.at[0], minZ + thing.at[1])
+      if (!valid(ownerCell)) continue
+      const [bx, by, bz, bw, bh, bd] = furnBoxGeo(furnBox(thing))
+      const cx = minX + bx
+      const cz = minZ + bz
+      if (cx < x0 - 2 || cx > x1 + 2 || cz < z0 - 2 || cz > z1 + 2) continue
       const base = centerStep(ownerCell) * zoomY
-      const rot = panel.axis ? PI / 2 : 0
-      const boxes = roomPanelBoxes(panel.kind, cut, panel.len, panel.outSide < 0)
-      testBoxes(boxes, wx, base, wz, rot, ownerCell, 'panel', panel.kind, false)
-      // An uncut doorway opening belongs to that door (both from outside with roof on and in far/inner walls),
-      // never a hole through to the grass behind it.
-      if (!cut && panel.kind === 'door') {
+      testBoxes(
+        [[0, ROOM_FLOOR_H + by, 0, max(0.08, bw), max(0.04, bh), max(0.08, bd)]],
+        cx,
+        base,
+        cz,
+        0,
+        ownerCell,
+        'furniture',
+        '',
+        false,
+        {
+          bIdx: cluster.bIdx,
+          tIdx,
+          onIdx: -1,
+          thing,
+          on: null,
+        },
+      )
+      const onList = Array.isArray(thing.on) ? thing.on : []
+      for (let onIdx = 0; onIdx < onList.length; onIdx++) {
+        const item = onList[onIdx]
+        const [ix, iy, iz, iw, ih, id] = furnBoxGeo(furnBox(thing, item))
         testBoxes(
-          [[0, ROOM_FLOOR_H + ROOM_DOOR_H / 2, 0, ROOM_DOOR_W, ROOM_DOOR_H, ROOM_WALL_T * 1.4]],
-          wx,
+          [[0, ROOM_FLOOR_H + iy, 0, max(0.06, iw), max(0.04, ih), max(0.06, id)]],
+          minX + ix,
           base,
-          wz,
-          rot,
+          minZ + iz,
+          0,
           ownerCell,
-          'panel',
-          'door',
+          'furniture',
+          '',
           false,
+          { bIdx: cluster.bIdx, tIdx, onIdx, thing, on: item },
         )
       }
     }
-
-    // Solid cells (lone posts & solid pockets).
-    for (const solid of cluster.solids) {
-      const wx = minX + solid.lx
-      const wz = minZ + solid.lz
-      if (wx < x0 || wx > x1 || wz < z0 || wz > z1) continue
-      const cut = roomSolidCut(solid, open)
-      const solidCell = cell(wx, wz)
-      const base = centerStep(solidCell) * zoomY
-      testBoxes(roomSolidBoxes(solid, cut), wx + 0.5, base, wz + 0.5, 0, solidCell, 'solid', solid.mark)
-    }
+  }
+  roomEachBarrier(plan, x0, z0, x1, z1, open, testBoxes)
+  if (doorAir && (owner === null || roomPickedKind === 'floor')) {
+    owner = doorAir.cellId
+    front = doorAir.top
+    roomPickedKind = 'panel'
+    roomPickedBarrier = 'door'
+    roomPickedDoorAir = true
   }
 
+  if (wallFront > -Infinity) {
+    roomPickedWallDepth = roomCamDepth(ox + vx * wallFront, wallFront, oz + vz * wallFront)
+  }
+  roomPickedHits = furnHits.filter((h) => h.top >= wallFront - 0.01).toSorted((a, b) => b.top - a.top)
   pickedAt = front
   return owner
 }
@@ -662,8 +826,12 @@ function roomCornersOfItem(item, open) {
     const p = item.p
     const ownerCell = cell(cluster.minX + p.ox, cluster.minZ + p.oz)
     const base = centerStep(ownerCell) * zoomY
-    const boxes = roomPanelBoxes(p.kind, roomPanelCut(p, open), p.len, p.outSide < 0)
-    roomProjectBoxCorners(boxes, cluster.minX + p.cx, base, cluster.minZ + p.cz, p.axis ? PI / 2 : 0, out)
+    const cut = roomPanelCut(p, open)
+    const partition = p.outSide < 0
+    for (const slab of p.slabs) {
+      const boxes = roomSlabBoxes(p.kind, cut, partition, slab.u0, slab.u1)
+      roomProjectBoxCorners(boxes, cluster.minX + p.mx, base, cluster.minZ + p.mz, slab.rot, out)
+    }
   } else {
     const s = item.s
     const c = cell(cluster.minX + s.lx, cluster.minZ + s.lz)
@@ -683,8 +851,17 @@ function roomBodyOf(i) {
   const out = []
   const top = topOf(i)
   if (top?.bErase?.kind === 'thing') {
-    const vis = savingThingVisual(top.bErase.thing, cluster.minX, cluster.minZ)
-    roomProjectBoxCorners(vis.boxes, vis.wx, base, vis.wz, vis.rot, out)
+    const [bx, by, bz, bw, bh, bd] = furnBoxGeo(furnBox(top.bErase.thing, top.bErase.on ?? null))
+    const ownerCell = cell(cluster.minX + top.bErase.thing.at[0], cluster.minZ + top.bErase.thing.at[1])
+    const tBase = valid(ownerCell) ? centerStep(ownerCell) * zoomY : base
+    roomProjectBoxCorners(
+      [[0, ROOM_FLOOR_H + by, 0, max(0.08, bw), max(0.04, bh), max(0.08, bd)]],
+      cluster.minX + bx,
+      tBase,
+      cluster.minZ + bz,
+      0,
+      out,
+    )
     return out
   }
   const { gone } = roomEraseDiff(i, top)
@@ -717,11 +894,10 @@ function roomDrawShiftPreview(i, top) {
       const p = item.p
       const ownerCell = cell(cluster.minX + p.ox, cluster.minZ + p.oz)
       const y = centerStep(ownerCell) * zoomY + ROOM_FLOOR_H + 0.04
-      const cx = cluster.minX + p.cx
-      const cz = cluster.minZ + p.cz
-      const half = p.len / 2
-      const a = p.axis ? project(cx, cz - half, y) : project(cx - half, cz, y)
-      const b = p.axis ? project(cx, cz + half, y) : project(cx + half, cz, y)
+      const mx = cluster.minX + p.mx
+      const mz = cluster.minZ + p.mz
+      const a = p.axis ? project(mx, mz - 0.5, y) : project(mx - 0.5, mz, y)
+      const b = p.axis ? project(mx, mz + 0.5, y) : project(mx + 0.5, mz, y)
       d += 'M' + a + 'L' + b
     } else {
       const s = item.s
@@ -741,10 +917,10 @@ function roomDrawShiftPreview(i, top) {
   node.setAttribute('d', d)
 }
 
-// ---- 4-connected nearbyFootprint.
-function roomNearbyFootprint() {
+// ---- 4-connected nearby building cluster (shared by roomNearbyFootprint, savingBuildingForWork, and furnWorkingBox).
+function roomNearbyCluster() {
   const plan = roomPlan()
-  if (!plan.clusters.length) return new Set()
+  if (!plan.clusters.length) return null
   let bestCluster = null
   let bestDist = Infinity
   for (const cluster of plan.clusters) {
@@ -757,6 +933,11 @@ function roomNearbyFootprint() {
       }
     }
   }
+  return bestCluster
+}
+
+function roomNearbyFootprint() {
+  const bestCluster = roomNearbyCluster()
   return bestCluster ? new Set(bestCluster.cells) : new Set()
 }
 
@@ -767,7 +948,7 @@ function roomWalkable(i) {
   const g = v % 8
   if (locked(i) && fixed.get(i) !== 'Entrance') return false
   if (playing && !onStage(i)) return false
-  if (g === 4 || (g === 3 && o !== STONES) || flatness(i, planHeights) > 1) return false
+  if (g === 4 || (g === 3 && o !== STONES) || tooSteep(flatness(i, planHeights))) return false
   const cluster = roomPlan().byCell.get(i)
   if (cluster) {
     if (cluster.blockedCells.has(i)) return false

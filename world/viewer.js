@@ -38,8 +38,8 @@ function bytes(s) {
 // Reads gzip data (RFC 1951 in the wrapping of RFC 1952, without an extra field or a file name).
 // Browsers can do this themselves only since iOS 16.4: the page has one way that works on all.
 function unpack(s) {
-  const src = bytes(s),
-    size = new DataView(src.buffer).getUint32(src.length - 4, true),
+  const src = typeof s === 'string' ? bytes(s) : s,
+    size = new DataView(src.buffer, src.byteOffset, src.byteLength).getUint32(src.byteLength - 4, true),
     out = new Uint8Array(size)
   let at = 10, // past the header
     held = 0, // bits read ahead, and how many
@@ -171,6 +171,7 @@ uniform vec3 focus;
 uniform vec4 axis;
 uniform vec4 view;
 uniform vec2 extent;
+uniform vec2 offset;
 uniform highp sampler2D elevations;
 float altitude(vec2 p){
  return textureLod(elevations,(p+0.5)/(extent+1.),view.w).r*255.*view.z;
@@ -178,7 +179,7 @@ float altitude(vec2 p){
 vec4 project(vec3 p){
  p-=focus;
  vec2 a=vec2(dot(p.xz,axis.xy),dot(p.xz,vec2(-axis.y,axis.x)));
- return vec4(a.x*view.x,(p.y*axis.w-a.y*axis.z)*view.y,-(p.y*axis.z+a.y*axis.w)*min(view.y*.18,.025),1.);
+ return vec4(a.x*view.x+offset.x,(p.y*axis.w-a.y*axis.z)*view.y+offset.y,-(p.y*axis.z+a.y*axis.w)*min(view.y*.18,.025),1.);
 }`
 const landVertex = `
 uniform vec3 grid;
@@ -198,25 +199,71 @@ void main(){
 const landFragment = `
 in vec2 uv;in float side;in float light;
 uniform vec2 extent;
-uniform sampler2D tint, grass, road, dirt, rock, stone;
+uniform sampler2D tint, grass, road, dirt, rock, stone, cartway, footway;
 uniform highp sampler2D cells;
 uniform float detail,drawGrid,showGrade;
 uniform highp sampler2D elevations;
 float stepsAt(ivec2 p){return texelFetch(elevations,p,0).r*255.;}
+int cellKind(ivec2 q){
+ if(q.x<0||q.y<0||q.x>=int(extent.x)||q.y>=int(extent.y))return -1;
+ return int(texelFetch(cells,q,0).r*255.+.5);
+}
+float nearestSide(vec2 at,int bits){
+ float n=1.;
+ if((bits&1)!=0)n=min(n,at.x);
+ if((bits&2)!=0)n=min(n,1.-at.x);
+ if((bits&4)!=0)n=min(n,at.y);
+ if((bits&8)!=0)n=min(n,1.-at.y);
+ return n;
+}
+vec3 pavedColor(ivec2 q,int k,vec2 p){
+ int other=k==6?7:6;
+ ivec2 dirs[4]=ivec2[4](ivec2(-1,0),ivec2(1,0),ivec2(0,-1),ivec2(0,1));
+ int runs[4];
+ int kerb=0,open=0;
+ for(int i=0;i<4;i++){
+  int run=0;
+  for(int s=1;s<=3;s++){if(cellKind(q+dirs[i]*s)==k)run++;else break;}
+  runs[i]=run;
+  int b=cellKind(q+dirs[i]);
+  if(b==other)kerb|=1<<i;
+  else if(b!=k&&b!=1&&b!=-1)open|=1<<i;
+ }
+ bool turned=runs[2]+runs[3]>runs[0]+runs[1];
+ vec2 at=(clamp(floor(fract(uv)*32.),0.,31.)+.5)/32.;
+ vec2 wp=floor(p*32.)/32.;
+ float bend=sin(wp.x*4.1+sin(wp.y*5.3))+sin(wp.y*7.+wp.x*2.7);
+ float edge=bend*.052+sin(dot(wp,vec2(23.,13.)))*.029;
+ if(nearestSide(at,open)<.05+.3*edge)return texture(dirt,wp/12.).rgb;
+ vec2 along=(turned?wp.yx:wp)+1./64.;
+ if(k==7)return texture(footway,along/4.).rgb;
+ float kb=nearestSide(at,kerb);
+ int across=turned?0:2;
+ bool middle=runs[across]==1&&runs[across+1]==1&&cellKind(q+dirs[across]*2)!=7&&cellKind(q+dirs[across+1]*2)!=7;
+ float off=middle?abs((turned?at.x:at.y)-.5):abs(kb-.14);
+ if(off>.14)return texture(cartway,along/4.).rgb;
+ bool level=middle?!turned:nearestSide(at,kerb&12)<=nearestSide(at,kerb&3);
+ float runCoord=level?wp.x:wp.y;
+ float joint=step(.94,fract(runCoord*1.6));
+ float tone=.94+.12*fract(sin(floor(runCoord*1.6)*12.9898)*43758.5453);
+ return vec3(.33,.305,.27)*tone*(1.-.35*max(joint,step(.11,off)));
+}
 out vec4 color;
 void main(){
  if(side>0.00001){color=vec4(mix(vec3(.54,.39,.24),vec3(.22,.21,.19),side)+.045*sin(side*21.),1);return;}
  vec3 farColor=texture(tint,uv/extent).rgb;
  vec3 col=farColor;
  if(detail>0.){
-  int k=int(texelFetch(cells,clamp(ivec2(uv),ivec2(0),ivec2(extent)-1),0).r*255.+.5);
+  ivec2 q=clamp(ivec2(uv),ivec2(0),ivec2(extent)-1);
+  int k=int(texelFetch(cells,q,0).r*255.+.5);
   vec3 local=texture(grass,uv).rgb*vec3(1.11,1.13,1.04);
   if(k==1)local=texture(road,uv).rgb;
   if(k==2)local=texture(dirt,uv/12.).rgb;
   if(k==3)local=vec3(.17,.57,.61)+.035*sin(uv.y*34.+sin(uv.x*16.))*(1.-smoothstep(.025,.1,fwidth(uv.y)));
   if(k==4)local=texture(rock,uv/12.).rgb;
-  if(k==5)local=texture(stone,uv).rgb;
-  if(k==6)discard;
+  if(k==5)local=texture(stone,uv/12.).rgb;
+  if(k==6||k==7)local=pavedColor(q,k,uv);
+  if(k==8)discard;
   col=mix(farColor,local,detail*.99);
  }
  if(showGrade>0.){
@@ -263,6 +310,7 @@ const BLOCK = 32,
   farBlocks = new Map()
 const blockKey = (x, z) => (x >> 5) + (z >> 5) * 65536
 const camera = { x: 735, z: 928, span: 620, a: -0.38, p: 0.79 }
+const viewShift = { x: 0, y: 0 }
 let width,
   height,
   aspect,
@@ -273,6 +321,9 @@ let width,
   active = '',
   animation = 0,
   scheduled = false
+// Where on the canvas the camera's focus is drawn. Without an open furniture list, this is the canvas middle.
+const viewCenterX = () => width * 0.5 + (ROOM_MEASURES && furnSheetOpen() ? viewShift.x : 0)
+const viewCenterY = () => height * 0.5 + (ROOM_MEASURES && furnSheetOpen() ? viewShift.y : 0)
 function buffer(target, values, usage = gl.STATIC_DRAW) {
   const obj = gl.createBuffer()
   gl.bindBuffer(target, obj)
@@ -409,9 +460,17 @@ function prepare(raw, kit, images) {
         g = 116
         b = 104
       } else if (k === 5) {
-        r = 157
-        g = 151
-        b = 135
+        r = 163
+        g = 154
+        b = 139
+      } else if (k === 6) {
+        r = 169
+        g = 157
+        b = 139
+      } else if (k === 7) {
+        r = 185
+        g = 173
+        b = 152
       } else if (k === 2) {
         r = 203
         g = 168
@@ -448,14 +507,27 @@ function prepare(raw, kit, images) {
           }
       }
   }
+  for (const b of data.buildings) {
+    const [bx, bz] = b.at
+    b.storeys[0].rows.forEach((row, rz) => {
+      for (let rx = 0; rx < row.length; rx++) {
+        if (row[rx] === '_') continue
+        const q = (bz + rz) * W + bx + rx
+        t[4 * q] = 166
+        t[4 * q + 1] = 98
+        t[4 * q + 2] = 66
+      }
+    })
+  }
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
   texture(0, W + 1, H + 1, heights, gl.R8)
   texture(1, W, H, new Uint8Array(t.buffer), gl.RGBA8)
   texture(2, W, H, soil, gl.R8)
   initializeDraft(forest, t)
+  stampEntrancesOnGpu()
   images.forEach((im, i) => texture(3 + i, 0, 0, im, gl.RGBA8, true))
   land = program(landVertex, landFragment)
-  ;['elevations', 'tint', 'cells', 'grass', 'road', 'dirt', 'rock', 'stone'].forEach((name, i) =>
+  ;['elevations', 'tint', 'cells', 'grass', 'road', 'dirt', 'rock', 'stone', 'cartway', 'footway'].forEach((name, i) =>
     gl.uniform1i(land(name), i),
   )
   buildGrid()
@@ -467,6 +539,7 @@ function prepare(raw, kit, images) {
   gl.enable(gl.DEPTH_TEST)
   gl.depthFunc(gl.LEQUAL)
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+  initTown()
   if (ROOM_MEASURES) roomInit()
 }
 function elevation(x, z, field = heights) {
@@ -501,8 +574,8 @@ function project(x, z, y = elevation(x, z)) {
     dx = x - camera.x,
     dz = z - camera.z
   return [
-    width * 0.5 + ((cos(a) * dx + sin(a) * dz) * height) / span,
-    height * 0.5 + (((cos(a) * dz - sin(a) * dx) * sin(p) - (y - focusY()) * cos(p)) * height) / span,
+    viewCenterX() + ((cos(a) * dx + sin(a) * dz) * height) / span,
+    viewCenterY() + (((cos(a) * dz - sin(a) * dx) * sin(p) - (y - focusY()) * cos(p)) * height) / span,
   ]
 }
 function delta(x, y) {
@@ -518,7 +591,7 @@ function ground(x, y) {
     u,
     v
   for (let i = 0; i < 6; i++) {
-    ;[u, v] = delta(x - width / 2, y - height / 2 + y0)
+    ;[u, v] = delta(x - viewCenterX(), y - viewCenterY() + y0)
     u += cx
     v += cz
     y0 = ((elevation(u, v) - cy) * cos(p) * height) / camera.span
@@ -532,6 +605,11 @@ function apply(pg) {
   gl.uniform4f(pg('axis'), cos(a), sin(a), sin(p), cos(p))
   gl.uniform4f(pg('view'), 2 / (span * aspect), 2 / span, zoomY, lod)
   gl.uniform2f(pg('extent'), W, H)
+  gl.uniform2f(
+    pg('offset'),
+    (2 * (viewCenterX() - width * 0.5)) / width,
+    (-2 * (viewCenterY() - height * 0.5)) / height,
+  )
 }
 function verticalScale(span) {
   return step * (exaggerate ? 1 + clamp(log(span / 65) / log(1400 / 65), 0, 1) ** 2 * 25 : 1)
@@ -552,12 +630,15 @@ function render() {
   const { x, z, p, a, span } = camera
   zoomY = verticalScale(span)
   lod = max(0, Math.log2(span / 125))
+  const sx = viewCenterX() - width * 0.5,
+    sy = viewCenterY() - height * 0.5
+  const [offX, offZ] = sx || sy ? delta(-sx, -sy) : [0, 0]
   const reachX = span * 0.5 * (aspect * abs(cos(a)) + abs(sin(a)) / sin(p)) + 18 + zoomY * 15
   const reachZ = span * 0.5 * (aspect * abs(sin(a)) + abs(cos(a)) / sin(p)) + 18 + zoomY * 15
-  const x0 = max(0, x - reachX),
-    z0 = max(0, z - reachZ),
-    x1 = min(W, x + reachX),
-    z1 = min(H, z + reachZ)
+  const x0 = max(0, x + offX - reachX),
+    z0 = max(0, z + offZ - reachZ),
+    x1 = min(W, x + offX + reachX),
+    z1 = min(H, z + offZ + reachZ)
   const stride = max(1, Math.ceil(max(x1 - x0, z1 - z0) / (N - 1)))
   gl.viewport(0, 0, canvas.width, canvas.height)
   gl.clearColor(0, 0, 0, 0)
@@ -575,9 +656,10 @@ function render() {
   gl.drawElements(gl.TRIANGLES, indices, gl.UNSIGNED_INT, 0)
   apply(model)
   for (const g of groups.values()) g.list.length = g.blocks.length = 0
-  for (const [tx, tz, h, key] of data.features)
+  for (const [tx, tz, , key] of data.features)
     if (tx >= x0 - 1 && tx < x1 && tz >= z0 - 1 && tz < z1 && !replaced(tx, tz))
-      groups.get(key).list.push(tx, span < 95 ? h : -1, tz, 0)
+      groups.get(key).list.push(tx, span < 95 ? footOf(cell(tx, tz)) : -1, tz, 0)
+  queueKerbs(x0, z0, x1, z1, span)
   drawDraft(x0, z0, x1, z1, span)
   if (walker) drawWalker()
   // While the visitor is asked whether to stop, the walk does not end by itself: the question stays.
@@ -632,10 +714,19 @@ function render() {
   }
   function draw(shade) {
     gl.uniform1f(model('shade'), shade)
+    let culling = false
     for (const [g, count] of visible) {
+      if (shade && g.indoor) continue
+      const wantCull = Boolean(g.cull) && !shade
+      if (wantCull !== culling) {
+        culling = wantCull
+        if (culling) gl.enable(gl.CULL_FACE)
+        else gl.disable(gl.CULL_FACE)
+      }
       gl.bindVertexArray(g.vao)
       gl.drawArraysInstanced(gl.TRIANGLES, 0, g.n, count)
     }
+    if (culling) gl.disable(gl.CULL_FACE)
   }
   if (span < 135) {
     gl.enable(gl.BLEND)
@@ -649,8 +740,11 @@ function render() {
     gl.disable(gl.BLEND)
   }
   draw(0)
+  drawTown(x0, z0, x1, z1, span, span < 135)
+  if (ROOM_MEASURES) roomShadeIndoors(visible)
   hud()
   drawEditor()
+  noteMiddles()
 }
 
 function standingIn(key) {
@@ -773,7 +867,10 @@ const pins = [],
         ? [W / 2, H / 2, (W / aspect) * 1.45, -0.19, 0.99]
         : [W / 2, H / 2, max(H * 1.01, (W / aspect) * 1.63), -0.58, 0.55],
     river: () => [630.5, 1315.5, 112, -0.65, 0.71],
-    town: () => [768.5, 760.5, 42, -1.08, 0.76],
+    town: () => {
+      const [x, z] = data.land.sites.find(({ kind }) => kind === 'plaza_well')?.at ?? data.land.start
+      return [x + 5.5, z - 0.5, 46, -0.82, 0.76]
+    },
     wood: () => [1179.5, 1120.5, 34, 0.28, 0.74],
     mountain: () => [237, 1058, 96, -0.67, 0.77],
   }
@@ -847,7 +944,7 @@ function anchor(tx, tz, x, y) {
 // The map point drawn at screen point (x, y); beyond the edge of the map, the middle of the view.
 function grip(x, y) {
   const [tx, tz] = ground(x, y)
-  return tx < 0 || tz < 0 || tx >= W || tz >= H ? [camera.x, camera.z, width / 2, height / 2] : [tx, tz, x, y]
+  return tx < 0 || tz < 0 || tx >= W || tz >= H ? [camera.x, camera.z, viewCenterX(), viewCenterY()] : [tx, tz, x, y]
 }
 // What the visitor is working on, kept in view when the screen is turned until they move the view
 // themselves: { box, span }, `box` giving its place now and `span` how near it was looked at.
@@ -897,7 +994,7 @@ function showBox(x0, z0, x1, z1, tall) {
   }
   request()
 }
-function zoom(factor, x = width / 2, y = height / 2) {
+function zoom(factor, x = viewCenterX(), y = viewCenterY()) {
   stop()
   subject = null
   const [tx, tz, u, v] = grip(x, y)
@@ -1037,7 +1134,7 @@ function wirePointers() {
     restsAt(e)
     stop()
     // A touch beside an open list closes it, and does nothing else.
-    const closing = phone.matches && closeSheet()
+    const closing = (phone.matches && closeSheet()) || (ROOM_MEASURES && furnCloseSheet())
     canvas.focus({ preventScroll: true })
     if (stroke) {
       // Another finger while drawing: a slip of the hand, unless the stroke has only just begun.
@@ -1261,14 +1358,19 @@ function resized() {
   fitBars()
   keepQuestion()
   seeControls()
-  if (subject) {
-    camera.span = subject.span
-    showBox(...subject.box())
-  } else if (active === 'all') {
-    cancelAnimationFrame(animation)
-    const [x, z, span, a, p] = shots.all()
-    Object.assign(camera, { x, z, span, a, p })
-  }
+  // Only a phone has that list over the scene.
+  if (sheet === 'view' && !phone.matches) openSheet('')
+  besideList(() => {
+    if (subject) {
+      camera.span = subject.span
+      showBox(...subject.box())
+    } else if (active === 'all') {
+      cancelAnimationFrame(animation)
+      const [x, z, span, a, p] = shots.all()
+      Object.assign(camera, { x, z, span, a, p })
+    }
+  })
+  if (ROOM_MEASURES && furnSheetOpen()) furnUpdateViewOffset()
   request()
 }
 async function init() {
@@ -1289,4 +1391,5 @@ async function init() {
   setupEditor()
   render()
   $('load').hidden = true
+  if (ROOM_MEASURES) furnStartKit()
 }

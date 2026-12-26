@@ -2,7 +2,9 @@
 // and single steps of a visit. What is right about a work or a play record is asked of
 // world/shared/work.mjs, and generated ones come from site/test/samples.mjs.
 const { expect } = require('@playwright/test')
+const { readFileSync } = require('node:fs')
 const { pathToFileURL } = require('node:url')
+const { gunzipSync } = require('node:zlib')
 
 const SIZES = [
   ['phone upright', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }],
@@ -20,12 +22,48 @@ const LAYOUT_SIZES = [
   ['small phone sideways', { viewport: { width: 667, height: 331 }, hasTouch: true, isMobile: true }],
 ]
 
+// Where things are on the land of world/data.json. The land is taken from the game again and again, so a
+// test asks here for a place that serves it, and writes down only how its own things lie to each other.
+const data = JSON.parse(readFileSync(__dirname + '/data.json', 'utf8'))
+const [W, H] = data.size
+const cellAt = (x, z) => z * W + x
+const { level, taken } = (() => {
+  const raw = gunzipSync(Buffer.from(data.raw, 'base64'))
+  const corners = (W + 1) * (H + 1)
+  const busy = new Uint8Array(raw.subarray(corners, corners + W * H))
+  for (let k = corners + 2 * W * H; k < raw.length; k += 6)
+    busy[cellAt(raw.readUInt16LE(k), raw.readUInt16LE(k + 2))] = 1
+  for (const [x, z] of data.features) busy[cellAt(x, z)] = 1
+  for (const { at, storeys } of data.buildings)
+    storeys[0].rows.forEach((row, z) =>
+      [...row].forEach((c, x) => c !== '_' && (busy[cellAt(at[0] + x, at[1] + z)] = 1)),
+    )
+  for (const [x, z] of [data.land.start, ...data.land.goods, ...data.land.sites.map((s) => s.door)])
+    busy[cellAt(x, z)] = 1
+  return { level: (x, z) => raw[z * (W + 1) + x], taken: (x, z) => busy[cellAt(x, z)] !== 0 }
+})()
+// The middle of the nearest w x h cells to the town where nothing stands or was laid and all is level.
+function openField(w, h) {
+  const [cx, cz] = data.lot
+  for (let far = 0; far < 200; far++)
+    for (let dz = -far; dz <= far; dz++)
+      for (const dx of Math.abs(dz) === far ? Array.from({ length: 2 * far + 1 }, (_, k) => k - far) : [-far, far]) {
+        const [left, top] = [cx + dx - (w >> 1), cz + dz - (h >> 1)]
+        let open = true
+        for (let z = top; open && z <= top + h; z++)
+          for (let x = left; open && x <= left + w; x++)
+            open = level(x, z) === level(left, top) && (z === top + h || x === left + w || !taken(x, z))
+        if (open) return [cx + dx, cz + dz]
+      }
+  throw Error(`no open field of ${w} x ${h} near the town`)
+}
+
 // `just` gives the seed: always the same one, or a new one for `just explore`. SEED=… repeats a failing run.
 // Every message of a generated case carries it.
 const seed = Number(process.env.SEED) || Math.floor(Math.random() * 2 ** 31)
 const isRoomTest = process.env.TEST_ROOM_MEASURES === '1'
 const V1_PIECE = { b: 'bed', t: 'tavern_table', c: 'reception_desk', f: 'campfire', r: 'round_rug' }
-const V1_GOAL = { b: 'bed', t: 'tavern_table', c: 'reception_desk', f: 'fire' }
+const V1_GOAL = { b: 'bed', t: 'tavern_table', c: 'reception_desk', f: 'campfire' }
 const V1_USE = { workshop: 'smithy', other: 'house' }
 function v1WorkToV2(w) {
   const things = []
@@ -78,7 +116,7 @@ const rules = async () => {
     if (title === null || author === null || note === null) return { error: 'text' }
     if (!Array.isArray(input.goals) || input.goals.length < 1 || input.goals.length > mod.LIMITS.goals)
       return { error: 'goals' }
-    if (!input.goals.every((g) => typeof g === 'string' && (g === 'fire' || pieces.has(g)))) return { error: 'goals' }
+    if (!input.goals.every((g) => typeof g === 'string' && pieces.has(g))) return { error: 'goals' }
     if (!b.checkBuilding(input.building, cat).ok) return { error: 'rows' }
     return {
       work: {
@@ -241,7 +279,7 @@ const named = (page, name) => page.getByRole('button', { name, exact: true }).an
 // On a phone most buttons are in a list that one other button opens. Opens the list the button of
 // this name is in now, as someone would who looks for it; `hit` is how they press.
 async function reach(page, name, hit) {
-  const opener = await page.evaluate((wanted) => {
+  const step = await page.evaluate((wanted) => {
     if (document.querySelector('dialog[open]')) return null
     // Its name as it is read out: without the picture beside the words.
     const nameOf = (node) => {
@@ -251,15 +289,41 @@ async function reach(page, name, hit) {
     }
     const all = [...document.querySelectorAll('#bars button:not(#held)')].filter((node) => nameOf(node) === wanted)
     if (all.some(isShown)) return null
+    if (ROOM_MEASURES && building) {
+      const structNames = [...document.querySelectorAll('#parts [data-part]')].map(nameOf)
+      if (structNames.includes(wanted)) {
+        return { furn: true, tab: FURN_BUILD_TAB, openId: phone.matches ? 'toolsOpen' : 'furnOpen' }
+      }
+      const piece = furnPickerPieces().find((r) => r.name_ja === wanted)
+      if (piece) {
+        return { furn: true, tab: piece.kind, openId: phone.matches ? 'toolsOpen' : 'furnOpen' }
+      }
+    }
     const LISTS = { toolsOpen: '#modes, #palette, #parts', viewOpen: 'aside, #buildingViews', menuOpen: '#history' }
     for (const node of all) {
       if (node.closest('[hidden]') || (node.closest('#palette') && building)) continue
-      for (const [id, list] of Object.entries(LISTS)) if (node.closest(list)) return id
+      for (const [id, list] of Object.entries(LISTS)) if (node.closest(list)) return { opener: id }
     }
     // In no list: then an open one may lie over it, and the button that opened that one puts it away.
-    return all.length && sheet ? SHEETS[sheet] : null
+    return all.length && sheet ? { opener: SHEETS[sheet] } : null
   }, name)
-  if (opener) await hit(page.locator('#' + opener))
+  if (!step) return
+  if (step.opener) {
+    await hit(page.locator('#' + step.opener))
+    return
+  }
+  if (step.furn) {
+    const open = await page.evaluate(() => furnSheetOpen())
+    if (!open) await hit(page.locator('#' + step.openId))
+    const needTab = await page.evaluate((tab) => furn.tab !== tab, step.tab)
+    if (needTab) {
+      await page.evaluate((tab) => {
+        const node = $('furnTabs')?.querySelector(`[data-kind="${tab}"]`)
+        if (node) node.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      }, step.tab)
+      await hit(page.locator(`#furnTabs button[data-kind="${step.tab}"]`))
+    }
+  }
 }
 
 // The steps of one visitor on one page.
@@ -352,8 +416,7 @@ function visitor(page, touch) {
         const plan = roomPlan()
         for (const cl of plan.clusters) {
           for (const [i, list] of cl.thingsByCell) {
-            if (!onStage(i) || !list.some((e) => goalMatchesPiece(playing.left[0], e.thing.piece, BuildingCatalog)))
-              continue
+            if (!onStage(i) || !list.some((e) => goalMatchesPiece(playing.left[0], e.thing.piece))) continue
             const cands = walkable(i) ? [i] : []
             for (const n of [i + 1, i - 1, i + W, i - W]) {
               if (walkable(n) && roomCanCross(n, i)) cands.push(n)
@@ -412,17 +475,7 @@ function visitor(page, touch) {
       const [x, z] = pos(sampleSite)
       const effectiveRows = () => {
         if (!ROOM_MEASURES) return stamp.rows
-        const b = savingStampBuilding()
-        const grid = b.storeys[0].rows.map((r) => [...r])
-        const things = Array.isArray(b.storeys[0].things) ? b.storeys[0].things : []
-        for (const th of things) {
-          const [tx, tz] = th.at
-          if (grid[tz]?.[tx] === '.') {
-            const p = PIECE_TO_OLD_PART[th.piece]
-            if (p && (grid[tz][tx] === '.' || p !== RUG)) grid[tz][tx] = partChar[p] ?? '.'
-          }
-        }
-        return grid.map((r) => r.join(''))
+        return savingStampBuilding().storeys[0].rows
       }
       for (let ring = from; ring < from + 80; ring++)
         for (const i of [cell(x + ring, z), cell(x - ring, z), cell(x, z + ring), cell(x, z - ring)])
@@ -675,6 +728,12 @@ function visitor(page, touch) {
 }
 
 module.exports = {
+  data,
+  cellAt,
+  openField,
+  level,
+  taken,
+  isRoomTest,
   named,
   reach,
   patient,

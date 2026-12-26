@@ -11,7 +11,7 @@ const SCREENS = [
   ['desktop', { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false }],
 ]
 const TOOLS = {
-  地面: ['道', '水', '石だたみ', '松の木'],
+  地面: ['道', '水', '岩はだ', '松の木'],
   高さ: ['高くする', '低くする'],
   建物: ['ゆか', 'かべ', 'まど', 'ベッド'],
 }

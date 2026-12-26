@@ -6,9 +6,9 @@ World Studioは、世界モデルを備えたボクセルシミュレーショ�
 
 ## 体験版で遊ぶ
 
-[オフライン体験版をダウンロードする（HTML、約3.2 MB）](https://github.com/Hasunoha-Labo/world-studio/releases/download/offline-2026-12-25/Goccha-Build.html?download=1)
+[オフライン体験版をダウンロードする（HTML、約3.5 MB）](https://github.com/Hasunoha-Labo/world-studio/releases/download/offline-2026-12-26/Goccha-Build.html?download=1)
 
-保存した **Goccha-Build.html** をWebGLに対応したブラウザで開きます。画面は日本語です。地形データが入っているので、ゲーム本体や開発環境をインストールせずに遊べます。
+保存した **Goccha-Build.html** をWebGLに対応したブラウザで開きます。画面は日本語です。地形と町のデータが入っているので、ゲーム本体や開発環境をインストールせずに遊べます。
 
 1. 建物を編集し、「作品」を開いて遊べる作品にします。
 2. 探してほしいものを三つまで決めます。「あそぶ」を選び、建物の外から歩いてみます。
@@ -20,14 +20,18 @@ World Studioは、世界モデルを備えたボクセルシミュレーショ�
 
 ## 作った地形をゲームで歩く
 
-部屋のない世界は [goccha-v2](https://github.com/Hasunoha-Labo/goccha-v2/blob/main/README.ja.md) で歩けます。体験版には部屋のある宿が最初から建っているので、描く前に消しておきます。
+World Studioの土地と町は [goccha-v2](https://github.com/Hasunoha-Labo/goccha-v2/blob/main/README.ja.md) から取りこんだものです。地面や高さを変えると、その土地をゲームの中で歩けます。
 
-1. 「保存・読みこみ」を開き、「ぜんぶ消して、はじめの地図にする」を選びます。宿も、それまでに作ったものも消えます。残したいものは先に「ファイルに保存」してください。
-2. 道を引いたり、地面を高くしたり、木や柵を置いたりします。
-3. 「保存・読みこみ」から「ファイルに保存」を選びます。
+1. 「地面」と「高さ」で道を引いたり、土地を高くしたり、木や柵を置いたりします。
+2. 「保存・読みこみ」を開き、地図の名前と作者を書きます。どちらもゲームに表示されます。空のままでもかまいません。
+3. 「ゲーム用に保存（建物なし）」を選びます。「建物」でつくった家がない世界では「ファイルに保存」と表示されます。
 4. ゲームの「ニューゲーム」から「描いた地図」を開き、保存した地図を選びます。
 
-部屋のある世界はまだゲームで開けません。ゲームと同じ家具と外観で部屋をつくり、その家にゲームの中で入れるように開発を進めています。
+出発する場所に立てないなど、ゲームで歩けない世界のときは、保存の画面に理由が出ます。
+
+「建物」でつくった家は、最初から建っている宿も含めて、まだゲームに入りません。家も残すには「建物ごと保存（つづき用）」を選びます。ゲームと同じ家具と外観で部屋をつくり、その家にゲームの中で入れるように開発を進めています。
+
+見え方にはゲームと違うところがあります。野営地のテントや石積みは画面に出ません。塗った地面の縁と、山の岩の形も異なります。
 
 ## ソースからオフライン版を作る
 
@@ -39,7 +43,7 @@ cd world-studio
 python3 world/build.py
 ```
 
-[data.json](world/data.json) の地形を組み込んだ `world/Goccha-Build.html` ができます。
+[data.json](world/data.json) の地形と町を組み込んだ `world/Goccha-Build.html` ができます。
 
 ## ウェブ版のビルドとテスト
 
@@ -51,18 +55,19 @@ npx playwright install chromium
 npm test
 ```
 
-オフライン版とウェブ版を生成し、ローカル環境でAPIのテストと各画面が開くかの確認を行います。ブラウザテストをすべて実行するには `npm run test:editor` を使います。ウェブ版の出力先は `site/dist/` です。
+オフライン版とウェブ版を生成し、ローカル環境でAPIのテストと各画面が開くかの確認を行います。ブラウザテストをすべて実行するには、`npx playwright install webkit` でWebKitも用意し、`npm run test:editor` を使います。ウェブ版の出力先は `site/dist/` です。
 
 | コード | 役割 |
 | --- | --- |
 | [building.js](world/building.js) と [terrain.js](world/terrain.js) | 建物や地形を編集します。 |
 | [studio-play.js](world/studio-play.js) | 作品を遊べる状態にして、歩いた経路を記録します。 |
 | [eraser.js](world/eraser.js) | 画面で見えている物を、上から一つずつ消します。 |
-| [game-map.mjs](world/shared/game-map.mjs) と [building.mjs](world/shared/building.mjs) | 建物と地形をゲームの地図の形式にする計算です。まだ画面からは使えません。 |
+| [world-file.js](world/world-file.js) と [game-map.mjs](world/shared/game-map.mjs) | 描いた世界をゲームの地図の形式にし、ゲームで歩けるかを調べます。 |
+| [town.js](world/town.js) | ゲームの町にある家を画面に組み立てます。 |
 | [kit](world/kit/) | goccha-v2から取りこんだ家具と外観の部品です。 |
 | [work.mjs](world/shared/work.mjs) | ブラウザ側とWorker側で作品やプレイ記録を検証します。 |
 | [site](site/) | Cloudflare WorkerとD1で作品共有用のAPIを提供します。 |
 
-2026年12月25日のコミット `8ad3e19` をもとに、エディタ、生成済みの世界、作品共有のコード、[データベースの初期設定](site/migrations/0001_shelf.sql) を収録しました。設定ファイルのデータベースIDは仮の値です。本番サービスへの接続情報、認証情報、公開先、展示用PCの設定は含みません。
+2026年12月26日のコミット `d68991d` をもとに、エディタ、goccha-v2から取りこんだ土地と町、作品共有のコード、[データベースの初期設定](site/migrations/0001_shelf.sql) を収録しました。設定ファイルのデータベースIDは仮の値です。本番サービスへの接続情報、認証情報、公開先、展示用PCの設定は含みません。
 
 [経路を選ぶ処理だけを試す](https://github.com/Hasunoha-Labo/research/blob/main/world-studio/README.ja.md)

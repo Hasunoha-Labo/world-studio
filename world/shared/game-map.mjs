@@ -1,27 +1,46 @@
-// Convert a World Studio v4 world to goccha.map v1.
+// Convert between a World Studio world and goccha.map v1.
 // Pure JavaScript, no DOM, no I/O, no input mutation. Every refusal is found before writing text.
 
 import { checkBuilding, readStoreysWalls } from './building.mjs'
 
-// Single place tracking what goccha-v2 (main 6e2ae2e4) does not accept or render yet.
+// Single place tracking what goccha-v2 (main 29e1dbf4) does not accept or render yet.
 // When goccha-v2#235 Unit 3 (first floor) lands: set `buildings: true`, flip newly enforced
 // building-on-land/touch/footprint/mark rules from `notInGameYet: true` to `false`, and refresh
 // `site/test/game-map-answers.json` via `world/game-map-answers.py`.
 export const GAME_SUPPORT = Object.freeze({ buildings: false })
 
-const MAX_BYTES = 500_000
-const MAX_CELLS = 4_096
-const MAX_CORNERS = 16_384
-const MAX_NAME = 60
+export const MAX_MAP_BYTES = 500_000
+export const MAX_MAP_CELLS = 4_096
+export const MAX_MAP_CORNERS = 16_384
+export const MAX_MAP_NAME = 60
+const MAX_BYTES = MAX_MAP_BYTES
+const MAX_CELLS = MAX_MAP_CELLS
+const MAX_CORNERS = MAX_MAP_CORNERS
+const MAX_NAME = MAX_MAP_NAME
 const MAX_HEIGHT = 20
-const ALL_GROUNDS = ['grass', 'road', 'dirt', 'water', 'rock', 'stone', 'cartway', 'footway']
-const ALL_STANDING = ['none', 'tree', 'house', 'fence', 'stones', 'tower', 'entrance']
-// Studio cell codes mapped to ALL_GROUNDS / ALL_STANDING indices (studio 3/4/5 = tower/fence/stones).
-const STUDIO_GROUND_CODE = { 0: 0, 1: 1, 2: 2, 3: 3, 5: 5 }
-const STUDIO_OBJECT_CODE = { 0: 0, 1: 1, 2: 2, 3: 5, 4: 3, 5: 4 }
+export const ALL_GROUNDS = ['grass', 'road', 'dirt', 'water', 'rock', 'stone', 'cartway', 'footway']
+export const ALL_STANDING = ['none', 'tree', 'house', 'fence', 'stones', 'tower', 'entrance']
+// The studio's numbers for the grounds are the game's. A map may paint these (`PAINTED` in crates/map/src/tile.rs);
+// rock, cartway and footway stay where the land has them.
+const PAINTED = new Set([0, 1, 2, 3, 5])
+// What the studio's things are among ALL_STANDING: nothing, tree, house, tower, fence, stones.
+export const THING_STANDING = [0, 1, 2, 5, 3, 4]
+const GAME_MAP_KEYS = new Set([
+  'format',
+  'version',
+  'title',
+  'author',
+  'land',
+  'heights',
+  'ground',
+  'standing',
+  'buildings',
+])
+const GAME_MAP_LAND_KEYS = new Set(['seed', 'fingerprint'])
 const KNOWN_WORLD_KEYS = new Set(['version', 'seed', 'revision', 'fingerprint', 'heights', 'cells', 'buildings'])
 // Matches crates/map/src/file.rs `name` (Cc + Bidi_Control + Zl/Zp) plus lone surrogates (Cs).
 const BAD_NAME_RE = /[\p{Cc}\p{Cs}\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u
+const BAD_NAME_GLOBAL_RE = /[\p{Cc}\p{Cs}\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/gu
 const MAP_UTF8 = new TextEncoder()
 const STEP4 = [
   [0, -1],
@@ -39,9 +58,25 @@ const CORNER4 = [
 const isMapObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const ownsKey = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
 const cmpXY = (a, b) => a[0] - b[0] || a[1] - b[1]
+const isRows = (list, long) =>
+  Array.isArray(list) && list.every((row) => Array.isArray(row) && row.length === long && row.every(Number.isInteger))
 
 export function isValidMapName(text) {
   return typeof text === 'string' && [...text].length <= MAX_NAME && !BAD_NAME_RE.test(text)
+}
+
+export function checkMapName(text) {
+  if (typeof text !== 'string') return { ok: false, length: 0, tooLong: false, badChars: true }
+  const length = [...text].length
+  const tooLong = length > MAX_NAME
+  const badChars = BAD_NAME_RE.test(text)
+  return { ok: !tooLong && !badChars, length, tooLong, badChars }
+}
+
+export function cleanMapName(text) {
+  if (typeof text !== 'string') return { text: '', removed: true }
+  const cleaned = text.replace(BAD_NAME_GLOBAL_RE, '')
+  return { text: cleaned, removed: cleaned !== text }
 }
 
 function sortJsonKeys(v) {
@@ -52,7 +87,13 @@ function sortJsonKeys(v) {
   return out
 }
 
-function wrapLand(land) {
+export const nameRefusals = (names) =>
+  ['title', 'author']
+    .filter((field) => !isValidMapName(names[field]))
+    .map((field) => ({ reason: 'name', field, cells: [], notInGameYet: false }))
+
+export function wrapLand(land) {
+  if (typeof land.own === 'function') return land
   const { width, height, seed, fingerprint } = land
   const stride = width + 1
   const inCells = (x, z) => x >= 0 && x < width && z >= 0 && z < height
@@ -68,6 +109,14 @@ function wrapLand(land) {
   const gRaw = readGrid(land.groundAt, land.ground, ALL_GROUNDS)
   const sRaw = readGrid(land.standingAt, land.standing, ALL_STANDING)
   const sCodeAt = (x, z) => (inCells(x, z) ? sRaw(x, z) : 0)
+  // Where somebody has to be able to stand: { why, door, at }. Before any other door the game allows all.
+  const kept = [
+    ...(land.start ? [land.start] : []).map((at) => ({ why: 'start_blocked', door: at, at })),
+    ...(land.goods ?? []).map((at) => ({ why: 'goods_buried', door: at, at })),
+    ...(land.sites ?? []).flatMap(({ duty, door, at }) =>
+      duty === 'stand' ? [{ why: 'place_blocked', door, at }] : [],
+    ),
+  ]
   return {
     seed,
     fingerprint,
@@ -80,11 +129,114 @@ function wrapLand(land) {
     heightAt: (x, z) => (inCorners(x, z) ? hRaw(x, z) : 0),
     gCodeAt: (x, z) => (inCells(x, z) ? gRaw(x, z) : 0),
     sCodeAt,
+    kept,
     own: (x, z) => inCells(x, z) && ![0, 1, 4].includes(sCodeAt(x, z)),
     start: Array.isArray(land.start) && land.start.length === 2 ? land.start : null,
     goods: Array.isArray(land.goods) ? land.goods : null,
     sites: Array.isArray(land.sites) ? land.sites : null,
   }
+}
+
+// ---- What a world may hold on a land. This is the one description of it: for the tools of the page, for a file that
+// is read, for what the device kept, and for the file for the game.
+
+const slopeOf = (at, x, z) => {
+  const [nw, ne, sw, se] = [at(x, z), at(x + 1, z), at(x, z + 1), at(x + 1, z + 1)]
+  return Math.max(Math.abs(nw - ne), Math.abs(sw - se), Math.abs(nw - sw), Math.abs(ne - se))
+}
+
+// Whether a cell whose corners differ by `slope` is too steep to be walked.
+export const tooSteep = (slope) => slope > 1
+
+// Whether somebody can stand on ground `g` with standing `s`.
+export const stands = (g, s, slope) =>
+  ((g !== 3 && g !== 4) || (g === 3 && s === 4)) && ![1, 2, 3, 5].includes(s) && !tooSteep(slope)
+
+// Why ground `g` with standing `s` may not be on a cell whose corners differ by `slope`, or null.
+export function cellRefusal(land, x, z, g, s, slope) {
+  if (land.own(x, z)) return 'protected'
+  if (!PAINTED.has(g) && g !== land.gCodeAt(x, z)) return 'ground'
+  if (s === 0) return null
+  if (s === 4) return g === 3 ? null : 'unsupported'
+  const newHere = land.sCodeAt(x, z) !== s
+  return g === 3 || g === 4 || (newHere && slope > (s === 1 ? 1 : 0)) ? 'unsupported' : null
+}
+
+// The land with rows laid over it: [x, z, step], [x, z, ground] and [x, z, standing]. A row outside the land, a second
+// one for the same place and one of no kind there is are only told of.
+function layOver(land, heights, ground, standing) {
+  const bad = { height: [], invalid: [] }
+  const lay = (rows, per, inside, most, wrong) => {
+    const over = new Map()
+    for (const [x, z, v] of rows) {
+      if (!inside(x, z) || v < 0 || v > most || over.has(z * per + x)) wrong.push([x, z])
+      else over.set(z * per + x, v)
+    }
+    return over
+  }
+  const h = lay(heights, land.stride, land.inCorners, MAX_HEIGHT, bad.height)
+  const g = lay(ground, land.width, land.inCells, ALL_GROUNDS.length - 1, bad.invalid)
+  const s = lay(standing, land.width, land.inCells, 5, bad.invalid)
+  const after = (over, per, was) => (x, z) => (over.size ? over.get(z * per + x) : undefined) ?? was(x, z)
+  const afterH = after(h, land.stride, land.heightAt)
+  return {
+    h,
+    g,
+    s,
+    bad,
+    afterH,
+    afterG: after(g, land.width, land.gCodeAt),
+    afterS: after(s, land.width, land.sCodeAt),
+    slope: (x, z) => slopeOf(afterH, x, z),
+  }
+}
+
+// What the rows change, and every rule that breaks, in the order the game asks: { corners, cells, broken }.
+function judge(land, { h, g, s, bad, afterH, afterG, afterS, slope }) {
+  const places = (keys, per, changed) =>
+    [...new Set(keys)]
+      .map((k) => [k % per, Math.floor(k / per)])
+      .filter(([x, z]) => changed(x, z))
+      .toSorted(cmpXY)
+  const corners = places(h.keys(), land.stride, (x, z) => afterH(x, z) !== land.heightAt(x, z))
+  const cells = places(
+    [...g.keys(), ...s.keys()],
+    land.width,
+    (x, z) => afterG(x, z) !== land.gCodeAt(x, z) || afterS(x, z) !== land.sCodeAt(x, z),
+  )
+  const found = { ground: [], protected: [], unsupported: [] }
+  for (const [cx, cz] of corners)
+    for (const [dx, dz] of CORNER4) if (land.own(cx + dx, cz + dz)) found.protected.push([cx + dx, cz + dz])
+  for (const [x, z] of cells) {
+    const why = cellRefusal(land, x, z, afterG(x, z), afterS(x, z), slope(x, z))
+    if (why) found[why].push([x, z])
+  }
+  const once = (list) => [...new Map(list.map((at) => [String(at), at])).values()]
+  const tell = (reason, list, extra) =>
+    list.length ? [{ reason, cells: once(list), notInGameYet: false, ...extra }] : []
+  const full = (kind, list, most) =>
+    list.length > most ? [{ reason: 'too_large', kind, cells: [], notInGameYet: false }] : []
+  const broken = [
+    ...tell('height', bad.height),
+    ...tell('invalid', bad.invalid),
+    ...tell('invalid', found.ground, { detail: 'ground' }),
+    ...full('corners', corners, MAX_CORNERS),
+    ...full('cells', cells, MAX_CELLS),
+    ...tell('protected', found.protected),
+    ...tell('unsupported', found.unsupported),
+  ]
+  return { corners, cells, broken }
+}
+
+// The first rule a world of the studio breaks, or null: `heights` are its rows [x, z, step], `cells` [x, z, ground,
+// thing]. `things` is the last thing there is; one after the stones is a part of a building, and stands as a house does.
+export function worldRefusal(land, heights, cells, things = 5) {
+  if (!isRows(heights, 3) || !isRows(cells, 4)) return { reason: 'unreadable' }
+  // Nothing is laid on what the land keeps for itself, not even what is there already.
+  const wrong = cells.find(([x, z, , o]) => o < 0 || o > things || land.own(x, z))
+  if (wrong) return { reason: 'invalid', cells: [wrong.slice(0, 2)] }
+  const standing = cells.map(([x, z, , o]) => [x, z, THING_STANDING[o] ?? 2])
+  return judge(land, layOver(land, heights, cells, standing)).broken[0] ?? null
 }
 
 function canonicalBuilding(b) {
@@ -114,7 +266,7 @@ function canonicalBuilding(b) {
   return out
 }
 
-// Mirrors crates/map/src/building.rs::Written::check (6e2ae2e4) so a planned rule never hides a real game refusal.
+// Mirrors crates/map/src/building.rs::Written::check so a planned rule never hides a real game refusal.
 function gameBuildingRefusal(b, catalog) {
   const [bx, bz] = b.at
   const ref = (reason, local, storey) => ({
@@ -223,21 +375,44 @@ function findBuildingTouches(footprints) {
   return [...pairs.values()].toSorted((a, b) => a.buildings[0] - b.buildings[0] || a.buildings[1] - b.buildings[1])
 }
 
+// Where the way between two cells is shut: the cells that were walkable on the land alone and are not any more, at
+// the edge of whichever side is closed in. Both sides are flooded in step, so the smaller one ends the search.
+function findBarrier(land, walkable, wasWalkable, from, to) {
+  const { width, height } = land
+  const sides = [from, to].map(([x, z]) => {
+    const seen = new Uint8Array(width * height)
+    const queue = walkable(x, z) ? [z * width + x] : []
+    if (queue.length) seen[queue[0]] = 1
+    return { seen, queue, head: 0, edge: walkable(x, z) ? [] : [[x, z]] }
+  })
+  for (;;) {
+    for (const side of sides) {
+      if (side.head === side.queue.length) return side.edge.filter(([x, z]) => wasWalkable(x, z)).toSorted(cmpXY)
+      const i = side.queue[side.head++]
+      const x = i % width
+      const z = (i - x) / width
+      for (const [dx, dz] of STEP4) {
+        const [nx, nz] = [x + dx, z + dz]
+        const ni = nz * width + nx
+        if (!land.inCells(nx, nz) || side.seen[ni]) continue
+        side.seen[ni] = 1
+        if (walkable(nx, nz)) side.queue.push(ni)
+        else side.edge.push([nx, nz])
+      }
+    }
+  }
+}
+
 // Exact 4-connected reachability from `start`: small forward halo (catches walled-in start and nearby
 // sites), then Manhattan-guided backward search from each remaining target into known-reachable tiles.
-function checkReachability(land, walkable, refusals) {
+function checkReachability(land, walkable, wasWalkable, refusals) {
   const cutOff = []
   const unchecked = ['start', 'goods', 'sites'].filter((k) => !land[k])
-  if (land.start && !walkable(land.start[0], land.start[1])) {
-    refusals.push({ reason: 'start_blocked', cells: [land.start], notInGameYet: false })
+  for (const reason of ['start_blocked', 'goods_buried', 'place_blocked']) {
+    const cells = land.kept.filter(({ why, door }) => why === reason && !walkable(...door)).map(({ at }) => at)
+    if (cells.length) refusals.push({ reason, cells, notInGameYet: false })
   }
-  const buried = (land.goods ?? []).filter(([x, z]) => !walkable(x, z))
-  if (buried.length) refusals.push({ reason: 'goods_buried', cells: buried, notInGameYet: false })
   if (!land.sites) return { cutOff, unchecked }
-  const blocked = land.sites
-    .filter((s) => s.duty === 'stand' && !walkable(s.door[0], s.door[1]))
-    .map((s) => [s.at[0], s.at[1]])
-  if (blocked.length) refusals.push({ reason: 'place_blocked', cells: blocked, notInGameYet: false })
   if (!land.start || !land.sites.some((s) => s.duty === 'reach' || s.duty === 'tell')) return { cutOff, unchecked }
 
   const { width, height } = land
@@ -313,12 +488,18 @@ function checkReachability(land, walkable, refusals) {
   }
 
   const tombCut = []
+  let shutDoor = null
   const told = new Map()
   for (const s of land.sites) {
-    if (s.duty === 'reach' && !canReach(s.door[0], s.door[1])) tombCut.push([s.at[0], s.at[1]])
-    else if (s.duty === 'tell' && !told.get(s.kind)) told.set(s.kind, canReach(s.door[0], s.door[1]))
+    if (s.duty === 'reach' && !canReach(s.door[0], s.door[1])) {
+      tombCut.push([s.at[0], s.at[1]])
+      shutDoor ??= s.door
+    } else if (s.duty === 'tell' && !told.get(s.kind)) told.set(s.kind, canReach(s.door[0], s.door[1]))
   }
-  if (tombCut.length) refusals.push({ reason: 'tomb_cut_off', cells: tombCut, notInGameYet: false })
+  if (tombCut.length) {
+    const barrier = findBarrier(land, walkable, wasWalkable, land.start, shutDoor)
+    refusals.push({ reason: 'tomb_cut_off', cells: tombCut, barrier, notInGameYet: false })
+  }
   for (const [kind, open] of [...told.entries()].toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
     if (!open) cutOff.push(kind)
   }
@@ -332,15 +513,7 @@ function checkInputShape(world, land) {
   if (land.revision !== null && (!ownsKey(world, 'revision') || world.revision === undefined)) return 'unreadable'
   if (ownsKey(world, 'fingerprint') && world.fingerprint !== undefined && typeof world.fingerprint !== 'string')
     return 'unreadable'
-  if (
-    !Array.isArray(world.heights) ||
-    !Array.isArray(world.cells) ||
-    !Array.isArray(world.buildings) ||
-    world.heights.some((r) => !Array.isArray(r) || r.length !== 3 || !r.every(Number.isInteger)) ||
-    world.cells.some((r) => !Array.isArray(r) || r.length !== 4 || !r.every(Number.isInteger))
-  ) {
-    return 'unreadable'
-  }
+  if (!isRows(world.heights, 3) || !isRows(world.cells, 4) || !Array.isArray(world.buildings)) return 'unreadable'
   return null
 }
 
@@ -370,9 +543,7 @@ export function toGameMap(world, { land: rawLand, catalog, title = '', author = 
     }
   }
 
-  const refusals = []
-  if (!isValidMapName(title)) refusals.push({ reason: 'name', field: 'title', cells: [], notInGameYet: false })
-  if (!isValidMapName(author)) refusals.push({ reason: 'name', field: 'author', cells: [], notInGameYet: false })
+  const refusals = nameRefusals({ title, author })
   const hasRev = ownsKey(world, 'revision') && world.revision !== undefined
   const badRev =
     hasRev && (typeof world.revision !== 'string' || (land.revision !== null && world.revision !== land.revision))
@@ -384,57 +555,19 @@ export function toGameMap(world, { land: rawLand, catalog, title = '', author = 
     refusals.push({ reason: 'other_land', cells: [], notInGameYet: false })
   }
 
-  const badInvalid = []
-
-  // 1. Heights and cells (numeric indices avoid string allocation in reachability).
-  const { width, stride } = land
-  const outHeights = []
-  const hOver = new Map()
-  const badH = []
-  for (const [x, z, h] of world.heights) {
-    const k = z * stride + x
-    if (!land.inCorners(x, z) || h < 0 || h > MAX_HEIGHT || hOver.has(k)) badH.push([x, z])
-    else {
-      hOver.set(k, h)
-      outHeights.push([x, z, h])
-    }
-  }
-  push(refusals, 'height', badH)
-
-  const outGround = []
-  const outStanding = []
-  const gOver = new Map()
-  const sOver = new Map()
-  const expObj = new Set()
-  for (const [x, z, g, o] of world.cells) {
-    const k = z * width + x
-    const gc = STUDIO_GROUND_CODE[g]
-    const sc = STUDIO_OBJECT_CODE[o]
-    if (!land.inCells(x, z) || gc === undefined || sc === undefined || gOver.has(k)) {
-      badInvalid.push([x, z])
-      continue
-    }
-    gOver.set(k, gc)
-    sOver.set(k, sc)
-    if (o !== 0) expObj.add(k)
-    outGround.push([x, z, ALL_GROUNDS[gc]])
-    outStanding.push([x, z, ALL_STANDING[sc]])
-  }
-  push(refusals, 'invalid', badInvalid)
-
-  const afterH = (x, z) => (hOver.size ? (hOver.get(z * stride + x) ?? land.heightAt(x, z)) : land.heightAt(x, z))
-  const afterG = (x, z) => (gOver.size ? (gOver.get(z * width + x) ?? land.gCodeAt(x, z)) : land.gCodeAt(x, z))
-  const afterS = (x, z) => (sOver.size ? (sOver.get(z * width + x) ?? land.sCodeAt(x, z)) : land.sCodeAt(x, z))
-  const maxSlope = (x, z) => {
-    const nw = afterH(x, z)
-    const ne = afterH(x + 1, z)
-    const sw = afterH(x, z + 1)
-    const se = afterH(x + 1, z + 1)
-    return Math.max(Math.abs(nw - ne), Math.abs(sw - se), Math.abs(nw - sw), Math.abs(ne - se))
-  }
+  // 1. The land with the world's heights and cells over it.
+  const { width } = land
+  const laid = layOver(
+    land,
+    world.heights,
+    world.cells,
+    world.cells.map(([x, z, , o]) => [x, z, THING_STANDING[o] ?? -1]),
+  )
+  const { afterG, afterS, slope: maxSlope } = laid
 
   // 2. Buildings
   const outBuildings = []
+  const ofBuildings = []
   const footprints = []
   const fpKeys = new Set()
   const chkRefusal = (chk, i, planned) => ({
@@ -452,16 +585,16 @@ export function toGameMap(world, { land: rawLand, catalog, title = '', author = 
       const mayBePlanned = chk.refused === 'plan_mark' || chk.refused === 'part_place'
       const real = mayBePlanned ? gameBuildingRefusal(b, catalog) : null
       if (real) {
-        refusals.push({ ...real, building: i })
+        ofBuildings.push({ ...real, building: i })
         const same =
           chk.refused === real.reason &&
           chk.at &&
           real.cells[0] &&
           chk.at[0] === real.cells[0][0] &&
           chk.at[1] === real.cells[0][1]
-        if (!same) refusals.push(chkRefusal(chk, i, true))
+        if (!same) ofBuildings.push(chkRefusal(chk, i, true))
       } else {
-        refusals.push(chkRefusal(chk, i, mayBePlanned))
+        ofBuildings.push(chkRefusal(chk, i, mayBePlanned))
       }
     } else {
       outBuildings.push(canonicalBuilding(b))
@@ -483,87 +616,43 @@ export function toGameMap(world, { land: rawLand, catalog, title = '', author = 
         continue
       }
       const idx = wz * width + wx
-      if (!sOver.has(idx) && (land.sCodeAt(wx, wz) === 1 || land.sCodeAt(wx, wz) === 4)) {
-        sOver.set(idx, 0)
-        outStanding.push([wx, wz, 'none'])
-      }
+      const placed = laid.s.get(idx) > 0
+      if (!laid.s.has(idx) && [1, 4].includes(land.sCodeAt(wx, wz))) laid.s.set(idx, 0)
       const g = afterG(wx, wz)
-      if (g === 3 || g === 4 || maxSlope(wx, wz) > 0 || expObj.has(idx)) unsup.push([wx, wz])
+      if (g === 3 || g === 4 || maxSlope(wx, wz) > 0 || placed) unsup.push([wx, wz])
     }
-    push(refusals, 'invalid', oob, true, { building: i })
-    push(refusals, 'protected', prot, true, { building: i })
-    push(refusals, 'unsupported', unsup, true, { building: i })
+    push(ofBuildings, 'invalid', oob, true, { building: i })
+    push(ofBuildings, 'protected', prot, true, { building: i })
+    push(ofBuildings, 'unsupported', unsup, true, { building: i })
   }
-  for (const t of findBuildingTouches(footprints)) refusals.push(t)
+  for (const t of findBuildingTouches(footprints)) ofBuildings.push(t)
 
-  // 3. Land::draw checks (sorted in (x, y) order matching Rust BTreeSet<Cell>).
-  const changedCorners = []
-  for (const [k, h] of hOver.entries()) {
-    const x = k % stride
-    const z = (k - x) / stride
-    if (h !== land.heightAt(x, z)) changedCorners.push([x, z])
-  }
-  changedCorners.sort(cmpXY)
-
-  const changedTerrain = []
-  for (const k of new Set([...gOver.keys(), ...sOver.keys()])) {
-    const x = k % width
-    const z = (k - x) / width
-    if (afterG(x, z) !== land.gCodeAt(x, z) || afterS(x, z) !== land.sCodeAt(x, z)) changedTerrain.push([x, z])
-  }
-  changedTerrain.sort(cmpXY)
-
-  const totalCells = new Set(fpKeys)
-  for (const [x, z] of changedTerrain) totalCells.add(`${x},${z}`)
-
-  if (changedCorners.length > MAX_CORNERS)
-    refusals.push({ reason: 'too_large', kind: 'corners', cells: [], notInGameYet: false })
-  if (changedTerrain.length > MAX_CELLS)
-    refusals.push({ reason: 'too_large', kind: 'cells', cells: [], notInGameYet: false })
-  else if (totalCells.size > MAX_CELLS)
+  // 3. Land::draw checks
+  const { cells: changed, broken } = judge(land, laid)
+  const parsing = broken.filter((r) => ['height', 'invalid'].includes(r.reason))
+  refusals.push(...parsing, ...ofBuildings, ...broken.slice(parsing.length))
+  const totalCells = new Set([...fpKeys, ...changed.map(([x, z]) => `${x},${z}`)])
+  if (changed.length <= MAX_CELLS && totalCells.size > MAX_CELLS)
     refusals.push({ reason: 'too_large', kind: 'cells', cells: [], notInGameYet: true })
 
-  const protCells = []
-  const seenProt = new Set()
-  const addProt = (x, z) => {
-    if (land.own(x, z) && !seenProt.has(`${x},${z}`)) {
-      seenProt.add(`${x},${z}`)
-      protCells.push([x, z])
-    }
-  }
-  for (const [cx, cz] of changedCorners) for (const [dx, dz] of CORNER4) addProt(cx + dx, cz + dz)
-  for (const [x, z] of changedTerrain) addProt(x, z)
-  push(refusals, 'protected', protCells)
-
-  const unsupCells = changedTerrain.filter(([x, z]) => {
-    const s = afterS(x, z)
-    if (s === 0) return false
-    const g = afterG(x, z)
-    if (s === 4) return g !== 3
-    return g === 3 || g === 4 || (land.sCodeAt(x, z) !== s && maxSlope(x, z) > (s === 1 ? 1 : 0))
-  })
-  push(refusals, 'unsupported', unsupCells)
-
-  const walkable = (x, z) => {
-    if (!land.inCells(x, z)) return false
-    const g = afterG(x, z)
-    const s = afterS(x, z)
-    return (
-      ((g !== 3 && g !== 4) || (g === 3 && s === 4)) && s !== 1 && s !== 2 && s !== 3 && s !== 5 && maxSlope(x, z) <= 1
-    )
-  }
-  const notices = checkReachability(land, walkable, refusals)
+  const walkable = (x, z) => land.inCells(x, z) && stands(afterG(x, z), afterS(x, z), maxSlope(x, z))
+  const wasWalkable = (x, z) => stands(land.gCodeAt(x, z), land.sCodeAt(x, z), slopeOf(land.heightAt, x, z))
+  const notices = checkReachability(land, walkable, wasWalkable, refusals)
 
   // 4. Serialize & byte limit
+  const rows = (over, names) => [...over].map(([k, v]) => [k % width, Math.floor(k / width), names[v]])
   const mapObj = {
     format: 'goccha.map',
     version: 1,
     title,
     author,
     land: { seed: land.seed, fingerprint: land.fingerprint },
-    heights: outHeights,
-    ground: outGround,
-    standing: outStanding,
+    heights: [...laid.h].map(([k, v]) => [k % land.stride, Math.floor(k / land.stride), v]),
+    ground: rows(
+      [...laid.g].filter(([, g]) => PAINTED.has(g)),
+      ALL_GROUNDS,
+    ),
+    standing: rows(laid.s, ALL_STANDING),
     buildings: outBuildings,
   }
   const candidate = JSON.stringify(mapObj)
@@ -585,5 +674,83 @@ export function toGameMap(world, { land: rawLand, catalog, title = '', author = 
     notYet,
     omitted,
     notices,
+  }
+}
+
+// Read a goccha.map v1 text back into World Studio cells, heights, buildings, title and author.
+// Validates every field, name, limit and Land::draw structural rule so nothing is silently dropped. A text that is
+// something else comes back with what it says (`other`), if it is no longer than `limit` bytes.
+export function fromGameMap(
+  text,
+  { land: rawLand, allowBuildings = false, checkBuildingFn = null, limit = MAX_BYTES } = {},
+) {
+  const fail = (reason, extra = null) => ({ ok: false, reason, ...extra })
+  if (typeof text !== 'string') return fail('damaged')
+  const bytes = MAP_UTF8.encode(text).length
+  if (bytes > limit) return fail('too_large')
+  let d
+  try {
+    d = JSON.parse(text)
+  } catch {
+    return fail('damaged')
+  }
+  if (!isMapObj(d)) return fail('damaged')
+  if (d.format === 'goccha.building') return fail('work_file')
+  if (d.format !== 'goccha.map') return fail('not_map', { other: d })
+  if (bytes > MAX_BYTES) return fail('too_large')
+  if (!Number.isInteger(d.version) || d.version < 0) return fail('damaged')
+  if (d.version !== 1) return fail('version')
+  if (!Object.keys(d).every((k) => GAME_MAP_KEYS.has(k))) return fail('unknown_field')
+  // JSON.parse keeps the last of two fields of one name and drops the other in silence; the game refuses the file.
+  // Inside a title a quote is written \", so what is counted here are names of fields only.
+  for (const k of [...GAME_MAP_KEYS, ...GAME_MAP_LAND_KEYS]) {
+    if (
+      text
+        .split('"' + k + '"')
+        .slice(1)
+        .filter((rest) => /^\s*:/.test(rest)).length > 1
+    )
+      return fail('unreadable')
+  }
+
+  const land = wrapLand(rawLand)
+  if (!isMapObj(d.land) || !Object.keys(d.land).every((k) => GAME_MAP_LAND_KEYS.has(k))) return fail('unreadable')
+  if (!Number.isInteger(d.land.seed) || d.land.seed < 0 || typeof d.land.fingerprint !== 'string') {
+    return fail('unreadable')
+  }
+  if (d.land.seed !== land.seed || d.land.fingerprint !== land.fingerprint) return fail('other_land')
+
+  const { title = '', author = '', heights = [], ground = [], standing = [], buildings: rawBuildings = [] } = d
+  if (nameRefusals({ title, author }).length) return fail('name')
+  const named = (list) => Array.isArray(list) && list.every((row) => Array.isArray(row) && typeof row[2] === 'string')
+  if (!named(ground) || !named(standing) || !Array.isArray(rawBuildings)) return fail('unreadable')
+
+  const outBuildings = []
+  if (rawBuildings.length) {
+    if (!allowBuildings) return fail('buildings_unsupported', { count: rawBuildings.length })
+    for (const rawB of rawBuildings) {
+      const checked = checkBuildingFn ? checkBuildingFn(rawB) : null
+      if (!checked) return fail('building_invalid')
+      outBuildings.push(checked)
+    }
+  }
+
+  // A map names what it paints and puts down; what no map may name is of no kind the studio knows.
+  const coded = (list, names) => list.map(([x, z, name, ...more]) => [x, z, names.indexOf(name), ...more])
+  const [paint, things] = [coded(ground, ALL_GROUNDS), coded(standing, ALL_STANDING)]
+  if (!isRows(heights, 3) || !isRows(paint, 3) || !isRows(things, 3)) return fail('unreadable')
+  if (!paint.every(([, , g]) => PAINTED.has(g))) return fail('unknown_ground')
+  if (!things.every(([, , s]) => THING_STANDING.includes(s))) return fail('unknown_standing')
+
+  const laid = layOver(land, heights, paint, things)
+  const { corners, cells, broken } = judge(land, laid)
+  if (broken.length) return fail(broken[0].reason, broken[0])
+  return {
+    ok: true,
+    title,
+    author,
+    heights: corners.map(([x, z]) => [x, z, laid.afterH(x, z)]),
+    cells: cells.map(([x, z]) => [x, z, laid.afterG(x, z), THING_STANDING.indexOf(laid.afterS(x, z))]),
+    buildings: outBuildings,
   }
 }

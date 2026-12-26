@@ -5,7 +5,7 @@ const { seed, dice, samples, fileEntry, visitor, leave, comeBack } = require('./
 test.use({ channel: 'chrome', viewport: { width: 1280, height: 800 } })
 
 const TOOLS = {
-  地面: ['道', '草地', '石だたみ', '水', '松の木', 'さく'],
+  地面: ['道', '草地', '岩はだ', '水', '松の木', 'さく'],
   高さ: ['高くする', '低くする'],
   建物: ['ゆか', 'かべ', 'まど', '入口', 'ベッド', 'テーブル', 'だんろ'],
 }
@@ -138,7 +138,7 @@ test('C2: a page the browser brings back as it was shows what another one did in
   await b.readFile(plain({ title: 'るすのあいだの宿' }))
   await b.page.evaluate(() => closeWorks())
   await b.press('地面')
-  await b.press('石だたみ')
+  await b.press('岩はだ')
   const steps = () => b.page.evaluate(() => past.length),
     opened = await steps()
   await b.pressAt(...(await b.freeLand(dice(960))))
@@ -159,7 +159,7 @@ test('F: a page that is left during a play keeps the world, not the stage of the
   const { plain } = await samples()
   const v = await pageOf(context, 'Build')
   await v.press('地面')
-  await v.press('石だたみ')
+  await v.press('岩はだ')
   await v.pressAt(...(await v.freePoint(dice(961))))
   await v.page.evaluate(() => saveWorld())
   const before = sansView(await keptWorld(v))
@@ -413,7 +413,8 @@ test('C7: each page opens as what it is named for, whatever another page or an e
     await v.open(fileEntry(first))
     if (first === '3D') await v.press('つくる')
     const done = [first]
-    for (let k = 0; k < 3; k++) done.push(await edit(v, roll))
+    // Whatever was pressed, something is left: a press on a house of the town makes nothing.
+    for (let k = 0; k < 3 || (await v.world()).past.length === 0; k++) done.push(await edit(v, roll))
     const left = pick(Object.keys(TOOLS))
     await v.press(left)
     await saved(v)

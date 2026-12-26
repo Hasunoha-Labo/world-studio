@@ -1,0 +1,23 @@
+{
+  "commit": "29e1dbf444a56f1d1f1c6ae886ebe7a4e6c02880",
+  "land": {
+    "seed": 7,
+    "fingerprint": "7e435707c2eea717",
+    "revision": "d088deb1bebbfa82",
+    "size": [1536, 1536],
+    "buildings": 33,
+    "sites": 355,
+    "land_json_sha256": "725e28d9ab31c4441ad2714b9bb6af90de15bc6684d40b08f02f557582fe5851",
+    "land_bin_sha256": "d088deb1bebbfa820fab38f6766822b7faccb4223752d24f49b269b397799fd2"
+  },
+  "files": {
+    "data.json": {
+      "bytes": 3216179,
+      "sha256": "aa4b7ae9256d5d2e53f039fbf0ba5b16fb3e80987918863cd60f8cc462fe6f74"
+    },
+    "meshes.gz": {
+      "bytes": 824250,
+      "sha256": "c193efaf982436db99675f91fb573ba3ab46e3f986fab98fe298c7535aa998e0"
+    }
+  }
+}

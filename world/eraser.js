@@ -9,8 +9,11 @@ let erasing = false // whether it is in the hand; what was held before stays the
 const LAYERS = {
   thing(i, v) {
     const o = floor(v / 8)
+    if (!o || o === FLOOR) return null
+    // With the stones goes the water, where it alone would shut a place the game keeps free.
+    const below = o === STONES && walkProtected.has(i) ? baseCells[i] : v % 8
     // A part of a building stands on a floor of its own cell.
-    return o && o !== FLOOR ? { word: thingWord(v), value: addItem(v % 8, o > FLOOR ? FLOOR : 0) } : null
+    return { word: thingWord(v), value: addItem(below, o > FLOOR ? FLOOR : 0) }
   },
   floor: (i, v) => (floor(v / 8) === FLOOR ? { word: thingWord(v), value: v % 8 } : null),
   // Below what was laid is the ground of the first map: without the tree that grew there, for no eraser puts a
@@ -20,13 +23,17 @@ const LAYERS = {
     const moved = corners(i).filter((j) => raised.has(j))
     if (!moved.length) return null
     const up = moved.reduce((sum, j) => sum + raised.get(j) - baseHeights[j], 0),
-      free = moved.filter((j) => !protectedCorner(j))
-    return {
-      word: up < 0 ? '低くした所' : '高くした所',
-      ...(free.length ? { corners: free } : { why: 'となりの物を先に消すと、ここも消せます' }),
-    }
+      word = up < 0 ? '低くした所' : '高くした所',
+      // What one press may not do alone, a finger that goes over the whole hill can.
+      free = [i, ...(stroke?.hills ?? [])].flatMap(corners).filter((j) => raised.has(j) && !protectedCorner(j)),
+      { go, holders } = goBack([...new Set(free)])
+    if (go.length) return { word, corners: go }
+    const things = !free.length || holders.flatMap(corners).some((j) => raised.has(j) && protectedCorner(j))
+    return { word, why: things ? THING_FIRST : TOGETHER }
   },
 }
+const THING_FIRST = 'となりの物を先に消すと、ここも消せます'
+const TOGETHER = 'ここだけだと急な坂になるので、まわりもなぞって消してね'
 // The topmost thing of cell i: { layer, word, value or corners }. Or, with `why`, the reason it stays.
 function topOf(i) {
   if (ROOM_MEASURES) {
@@ -36,7 +43,11 @@ function topOf(i) {
   const v = valueNow(i)
   for (const [layer, find] of Object.entries(LAYERS)) {
     const found = find(i, v)
-    if (found) return { layer, ...found }
+    if (!found) continue
+    // Without its stepping stones a place the game keeps free may be water.
+    const blocks =
+      walkProtected.has(i) && 'value' in found && found.value !== baseAt(i) && allowed(i, v) && !allowed(i, found.value)
+    return { layer, ...found, ...(blocks && { why: walkProtected.get(i) }) }
   }
   // Of what the map has of itself a rock is the only thing no value of a cell can take away.
   const stands = FIRST_THINGS[fixed.get(i)] ?? (baseCells[i] === ROCK && wildAt(i) ? '岩' : undefined)
@@ -51,6 +62,7 @@ const canTake = (top) => !top.why
 function eraseAt(i) {
   if (justErased(i) || (ROOM_MEASURES && stroke.erased?.cells.has(i))) return
   const top = topOf(i)
+  if (top.layer === 'height' && (stroke.erased?.layer ?? 'height') === 'height') stroke.hills.add(i)
   if (!canTake(top)) {
     stroke.message ||= top.why
     return
@@ -94,10 +106,13 @@ const justErased = (i) =>
   tooSoon(stroke?.pressed ?? aim?.event.timeStamp ?? performance.now()) && lastErased.cells.has(i)
 const wordsOf = (words) => [...words].slice(0, 2).join('と') + (words.size > 2 ? 'など' : '')
 // Says what a press or a stroke did, in the words on the buttons.
-function erasedWords({ erased, message, track }) {
+function erasedWords({ erased, message, track, hills }) {
   if (erased?.words.size) {
+    const rest = erased.layer === 'height' && [...hills].map(topOf).find(({ why, layer }) => why && layer === 'height')
     const left = new Set([...erased.cells].map(topOf).filter(canTake).map(({ word }) => word)) // prettier-ignore
-    const said = wordsOf(erased.words) + 'を消しました' + (left.size ? '。' + wordsOf(left) + 'はのこっています' : '')
+    const said = rest
+      ? wordsOf(erased.words) + 'を、すこしだけ消しました。' + rest.why
+      : wordsOf(erased.words) + 'を消しました' + (left.size ? '。' + wordsOf(left) + 'はのこっています' : '')
     lastErased = { cells: erased.cells, at: performance.now(), said }
     // The outline of what is there now comes when it can be pressed.
     setTimeout(request, READ)
@@ -113,6 +128,10 @@ function takeEraser() {
   if (stroke || playing) return
   const gaveUp = giveUpPlacing()
   if (building && (viewMode !== 'plan' || walker)) buildingView('plan')
+  if (ROOM_MEASURES) {
+    if (furn.hand) furn.hand.active = false
+    furnClearChosen()
+  }
   erasing = true
   placed = null // the arrows are for what a tool put down
   notifyEdit(gaveUp ? GAVE_UP : '')
@@ -137,8 +156,11 @@ function wildAt(i) {
 } // prettier-ignore
 function firstModel(i) {
   if (fixed.has(i)) {
-    const [x, z, h, key] = data.features.find(([u, v]) => cell(u, v) === i)
-    return [key, x, h * zoomY, z, 0]
+    if (fixed.get(i) === 'House') return null
+    const row = data.features.find(([u, v]) => cell(u, v) === i)
+    if (!row) return null
+    const [x, z, , key] = row
+    return [key, x, footOf(i) * zoomY, z, 0]
   }
   const found = wildAt(i)
   if (!found) return null
@@ -235,7 +257,12 @@ function foremost(offsetX, offsetY) {
   let front = inside ? elevation(gx, gz, levels) : 0,
     owner = inside ? cell(floor(gx), floor(gz)) : null
   const part = pickPart(offsetX, offsetY, gx, gz)
-  if (part !== null) [front, owner] = [pickedAt, part]
+  if (part !== null) {
+    owner = part
+    if (!ROOM_MEASURES || !roomPickedDoorAir) front = pickedAt
+  }
+  const townHit = pickTown(line, front)
+  if (townHit) [front, owner] = [townHit.at, townHit.cell]
   const { ox, oz, vx, vz } = line,
     high = HEIGHT_LIMIT * step + TALLEST,
     long = Math.hypot(vx, vz)
@@ -273,6 +300,8 @@ function bodyOf(i) {
     })
     return out
   }
+  const townBox = fixed.get(i) === 'House' ? townBodyOf(i) : null
+  if (townBox) return townBox
   const found = modelAt(i)
   if (!found) return null
   const [key, u, y, w, turn] = found

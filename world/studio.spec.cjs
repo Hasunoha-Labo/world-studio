@@ -1,7 +1,18 @@
 // Works on one device, opened from disk: making, keeping, playing and placing them, on a phone
 // held both ways and on a desktop. The page has no shelf here, and everything else must work.
 const { test, expect } = require('@playwright/test')
-const { SIZES, seed, dice, rules, samples, fileEntry, visitor, fingers, fillStorage } = require('./studio-kit.cjs')
+const {
+  isRoomTest,
+  SIZES,
+  seed,
+  dice,
+  rules,
+  samples,
+  fileEntry,
+  visitor,
+  fingers,
+  fillStorage,
+} = require('./studio-kit.cjs')
 test.use({ channel: 'chrome' })
 
 const HOSTILE = {
@@ -30,7 +41,7 @@ for (const [size, screen] of SIZES) {
       const v = visitor(page, hasTouch)
       await v.open(fileEntry('Sandbox'))
       // One tool that only that mode has.
-      const TOOL = { 地面: '道', 高さ: '高くする', 建物: 'ゆか' }
+      const TOOL = { 地面: '道', 高さ: '高くする', 建物: isRoomTest && hasTouch ? '布張りの肘掛け椅子' : 'ゆか' }
       const names = Object.keys(TOOL)
       const pressed = () => page.locator('#modes button[aria-pressed="true"]').allTextContents()
       expect(await pressed()).toEqual(['地面'])
@@ -80,12 +91,21 @@ for (const [size, screen] of SIZES) {
 
       // Up to three goals, chosen from what the building holds.
       const chosen = () => v.works.locator('.chips button[aria-pressed="true"]').allTextContents()
-      expect(await chosen()).toEqual(['受付', 'ベッド', 'テーブル'])
-      await v.choose('だんろ')
-      await expect(v.works.getByRole('alert')).toHaveText('さがすものを 1つから 3つ えらんでね。')
-      await v.choose('受付')
-      await v.choose('だんろ')
-      expect(await chosen()).toEqual(['ベッド', 'テーブル', 'だんろ'])
+      if (isRoomTest) {
+        expect(await chosen()).toEqual(['ベッド', '酒場の卓', '丸い敷物'])
+        await v.choose('石の暖炉')
+        await expect(v.works.getByRole('alert')).toHaveText('さがすものを 1つから 3つ えらんでね。')
+        await v.choose('丸い敷物')
+        await v.choose('石の暖炉')
+        expect(await chosen()).toEqual(['ベッド', '酒場の卓', '石の暖炉'])
+      } else {
+        expect(await chosen()).toEqual(['受付', 'ベッド', 'テーブル'])
+        await v.choose('だんろ')
+        await expect(v.works.getByRole('alert')).toHaveText('さがすものを 1つから 3つ えらんでね。')
+        await v.choose('受付')
+        await v.choose('だんろ')
+        expect(await chosen()).toEqual(['ベッド', 'テーブル', 'だんろ'])
+      }
       // A work needs a title: the page says so in the visitor's words and keeps what was typed.
       await page.getByLabel('なまえ').fill('みなと')
       await v.choose('この端末に残す')
@@ -115,7 +135,7 @@ for (const [size, screen] of SIZES) {
               title: '灯台の見える宿',
               author: 'みなと',
               note: '暖炉のそばがあたたかいよ',
-              goals: ['bed', 'tavern_table', 'fire'],
+              goals: ['bed', 'tavern_table', 'hearth'],
               parent: null,
               building: { ...structuredClone(worldBuildings[0]), at: [0, 0], use: 'tavern' },
             }).work,
@@ -227,9 +247,11 @@ for (const [size, screen] of SIZES) {
       const pick = (list) => list[Math.floor(roll(0, list.length))]
       await v.open(fileEntry('Sandbox'))
       const TOOLS = {
-        地面: ['道', '草地', '石だたみ', '水', '松の木', 'さく'],
+        地面: ['道', '草地', '岩はだ', '水', '松の木', 'さく'],
         高さ: ['高くする', '低くする'],
-        建物: ['ゆか', 'かべ', 'まど', '入口', 'ベッド', 'テーブル', 'だんろ', 'けしゴム'],
+        建物: isRoomTest
+          ? ['ゆか', 'かべ', 'まど', '入口', 'ベッド', '酒場の卓', '石の暖炉', 'けしゴム']
+          : ['ゆか', 'かべ', 'まど', '入口', 'ベッド', 'テーブル', 'だんろ', 'けしゴム'],
       }
       const done = []
       // Fourteen of them, and more when the last ones took everything back.
@@ -271,7 +293,19 @@ for (const [size, screen] of SIZES) {
       await page.reload()
       await expect(page.locator('#load')).toBeHidden()
       expect(await v.world(), said + ': the world and its history').toEqual(now)
-      expect(await v.view(), said + ': the view').toEqual(view)
+      if (isRoomTest) {
+        const r3 = (x) => Math.round(x * 1000) / 1000
+        const r4 = (x) => Math.round(x * 10000) / 10000
+        expect(await v.view(), said + ': the view').toEqual({
+          x: r3(view.x),
+          z: r3(view.z),
+          span: r3(view.span),
+          a: r4(view.a),
+          p: r4(view.p),
+        })
+      } else {
+        expect(await v.view(), said + ': the view').toEqual(view)
+      }
       // The page opens as what it is called, whatever the visitor did last.
       await expect(page.locator('#modes button[aria-pressed="true"]'), said + ': the mode').toHaveText('地面')
       for (let k = 0; k < steps; k++) {
@@ -360,6 +394,7 @@ for (const [size, screen] of SIZES) {
         const way = Math.floor(roll(0, 3))
         const said = `work ${n} from ${mode}, ${taps} taps, way out ${way} (SEED=${seed})`
         await v.press(mode)
+        if (await page.evaluate(() => ROOM_MEASURES && furnSheetOpen())) await v.hit(page.locator('#toolsOpen'))
         const before = { world: await v.world(), view: await v.view(), text: await page.evaluate(() => worldText()) }
         const heading = await page.locator('header strong').textContent()
 
@@ -417,8 +452,7 @@ for (const [size, screen] of SIZES) {
           if (ROOM_MEASURES) {
             for (const cl of roomPlan().clusters)
               for (const [i, list] of cl.thingsByCell)
-                if (onStage(i) && list.some((e) => goalMatchesPiece(playing.left[0], e.thing.piece, BuildingCatalog)))
-                  return i
+                if (onStage(i) && list.some((e) => goalMatchesPiece(playing.left[0], e.thing.piece))) return i
             return null
           }
           for (const [i, value] of draft)
@@ -476,9 +510,7 @@ for (const [size, screen] of SIZES) {
                   [col, row - 1],
                 ].filter(([nx, nz]) => (nx === col && nz === row) || walls.canCross(col, row, nx, nz))
                 return !cands.some(([nx, nz]) =>
-                  (byCell.get(`${nx},${nz}`) ?? []).some((pid) =>
-                    w.goals.some((g) => goalMatchesPiece(g, pid, BuildingCatalog)),
-                  ),
+                  (byCell.get(`${nx},${nz}`) ?? []).some((pid) => w.goals.some((g) => goalMatchesPiece(g, pid))),
                 )
               })
               return { badStep: badStep ?? null, badGoal: badGoal ?? null }
@@ -756,7 +788,7 @@ test.describe('on any screen', () => {
       .flatMap(Object.values)
       .concat(
         await page.evaluate(() =>
-          shelfWords({ problem: 'unreachable', goals: ROOM_MEASURES ? ['bed', 'fire'] : ['b', 'f'] }),
+          shelfWords({ problem: 'unreachable', goals: ROOM_MEASURES ? ['bed', 'hearth'] : ['b', 'f'] }),
         ),
       )
     expect(new Set(sentences).size, 'no two refusals share a sentence').toBe(sentences.length)
@@ -764,7 +796,9 @@ test.describe('on any screen', () => {
       expect(sentence, 'no code, no English').not.toMatch(/[A-Za-z_]|\d{3}|undefined|null/)
       expect(sentence, 'a whole sentence').toMatch(/[。ね]$/)
     }
-    expect(sentences.at(-1)).toContain('ベッドとだんろまで歩いて行けない')
+    expect(sentences.at(-1)).toContain(
+      isRoomTest ? 'ベッドと石の暖炉まで歩いて行けない' : 'ベッドとだんろまで歩いて行けない',
+    )
   })
 
   test('E: opened from disk, the shelf says it is not here and nothing asks the network', async ({ page }) => {
@@ -891,7 +925,9 @@ test.describe('on any screen', () => {
       return text.includes('「よその宿」をもとにした作品として残ります。')
     }
     // For each part of the work, the button of another part.
-    const OTHER = { '#': 'まど', '.': 'じゅうたん', b: 'テーブル', t: 'ベッド', d: 'まど' }
+    const OTHER = isRoomTest
+      ? { '#': 'まど', '.': '丸い敷物', b: 'まど', t: 'まど', d: 'まど' }
+      : { '#': 'まど', '.': 'じゅうたん', b: 'テーブル', t: 'ベッド', d: 'まど' }
     for (let n = 0; n < 2; n++) {
       const roll = dice(360 + n)
       expect(await v.readFile(plain({ title: 'よその宿' }))).toBe('detail')
@@ -969,9 +1005,10 @@ test.describe('on any screen', () => {
       done.push('all taken away, own building')
       at = cells.length
       for (const [k, name] of ['ゆか', 'ゆか', 'ベッド'].entries()) {
+        const spot = isRoomTest && name === 'ベッド' ? cells[0][0] : cells[k][0]
         await v.press(name)
-        await v.lookDownOn(cells[k][0])
-        await v.pressCell(cells[k][0])
+        await v.lookDownOn(spot)
+        await v.pressCell(spot)
       }
       await check()
       await v.press('保存・読みこみ')

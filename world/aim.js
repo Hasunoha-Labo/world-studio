@@ -102,10 +102,7 @@ function takeBack(s) {
   const { cells, levels, track, buildingsBefore } = s
   rollbackHeights(levels)
   for (const [i, v] of cells) setCell(i, v)
-  if (ROOM_MEASURES) {
-    savingRollbackBuildings(buildingsBefore)
-    s.removedThings = 0
-  }
+  if (ROOM_MEASURES) savingRollbackBuildings(buildingsBefore)
   cells.clear()
   levels.clear()
   track.length = 0
@@ -130,7 +127,8 @@ const canNudge = () =>
   !original &&
   editing &&
   !walker &&
-  modeNow() === placed.mode
+  modeNow() === placed.mode &&
+  !(ROOM_MEASURES && building && part === 0)
 // Not a slope, which is laid from one place to another.
 function rememberPlaced(done, step) {
   const made = done.track.length && (building || tool !== 'ramp')
@@ -174,16 +172,17 @@ function nudge(dx, dy) {
     [...stroke.levels].every(([j, old]) => old === raised.get(j)) &&
     (!ROOM_MEASURES || !savingDiffBuildings(stroke.buildingsBefore, worldBuildings))
   const refused = Boolean(stroke.message) || same
+  let lost = 0
   if (refused) {
     takeBack(stroke)
     applyStep(step, false)
     past.push(step)
-  } else commit(stroke.cells, stroke.levels, null, stroke.buildingsBefore)
+  } else lost = commit(stroke.cells, stroke.levels, null, stroke.buildingsBefore)
   const done = stroke
   stroke = null
   if (!refused) rememberPlaced(done, past.at(-1))
   ;[tool, part] = now
-  notifyEdit(refused ? done.message || 'そっちには動かせません' : '')
+  notifyEdit(refused ? done.message || 'そっちには動かせません' : lost > 0 ? savingLostNote(lost) : '')
   if (!refused) keepInView(moved)
 }
 // A piece that is moved under a bar or off the screen takes the view with it.

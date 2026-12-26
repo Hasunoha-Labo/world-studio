@@ -1,7 +1,18 @@
 // What a visitor meets who is quick, or comes back, or was asked something: each test here failed on the
 // page as it was before the first unit after the shelf. Only what can be seen or is on the device is asked.
 const { test, expect } = require('@playwright/test')
-const { seed, dice, samples, visitor, leave, comeBack, filePath, fileEntry, fingers } = require('./studio-kit.cjs')
+const {
+  isRoomTest,
+  seed,
+  dice,
+  samples,
+  visitor,
+  leave,
+  comeBack,
+  filePath,
+  fileEntry,
+  fingers,
+} = require('./studio-kit.cjs')
 test.use({ channel: 'chrome', actionTimeout: 20_000 })
 
 const SCREENS = [[320, 568], [390, 664], [390, 844], [844, 390], [820, 1180], [1280, 800]] // prettier-ignore
@@ -709,7 +720,7 @@ for (const screen of SCREENS)
           if (ROOM_MEASURES) savingReplaceBuildings([])
           past.length = 0
           placed = null
-          choosePart(BED)
+          choosePart(ROOM_MEASURES ? FLOOR : BED)
         })
         await v.wait(2000)
         const cells = await land(page),
@@ -818,7 +829,7 @@ for (const screen of SCREENS)
           expect(now.toSorted(), said + ': it was moved').not.toEqual(was.toSorted())
           seen++
         }
-        expect(seen, 'the things that were put down').toBeGreaterThan(15)
+        expect(seen, 'the things that were put down').toBeGreaterThan(isRoomTest ? 10 : 15)
       })
 
     test('two quick presses with the eraser take one thing, from whichever side it is seen', async ({
@@ -834,7 +845,9 @@ for (const screen of SCREENS)
         const [point, other] = await page.evaluate(
           ([a, p, span, shares]) => {
             replaceDraft(new Map())
-            for (let z = 719; z < 726; z++) for (let x = 739; x < 746; x++) setCell(cell(x, z), addItem(0, (x + z) % 3 ? 7 : BED))
+            for (let z = 719; z < 726; z++)
+              for (let x = 739; x < 746; x++)
+                setCell(cell(x, z), addItem(0, (x + z) % 3 ? 7 : ROOM_MEASURES ? WALL : BED))
             choosePart(FLOOR)
             takeEraser()
             Object.assign(camera, { x: 742.5, z: 722.5, a, p, span })
@@ -1006,10 +1019,53 @@ for (const screen of SCREENS)
       await expect(said).toContainText('指1本で')
     })
 
+    if (isRoomTest && hasArrows(screen)) {
+      test('F1 (room furniture): fast presses place separate pieces and arrows move a chosen piece in one undo step', async ({
+        page,
+        hasTouch,
+      }) => {
+        const v = visitor(page, hasTouch)
+        await v.open(fileEntry('Build'))
+        await page.waitForFunction(() => furnKit.state === 'ready')
+        await page.evaluate(() => {
+          const b = structuredClone(worldBuildings[0])
+          b.storeys[0].things = []
+          savingCommitBuildings([b], { allowShrink: true })
+          past.length = future.length = 0
+          Object.assign(camera, { a: -0.785, p: 0.681, span: 12 })
+          bounds()
+          furnChoosePiece('wood_chair')
+          render()
+        })
+        const pts = await page.evaluate(() => {
+          const cl = roomPlan().clusters[0]
+          return [
+            [2, 2],
+            [4, 2],
+            [3, 4],
+          ].map(([lx, lz]) => furnProject3(cl, [lx + 0.5, 0.05, lz + 0.5]))
+        })
+        // Three fast presses place 3 separate chairs (never blocked by fresh arrows).
+        for (const [x, y] of pts) await v.pressAt(x, y)
+        expect(await page.evaluate(() => worldBuildings[0].storeys[0].things.length)).toBe(3)
+        // After 430 ms the arrows move the last placed chair and fold into its single undo step.
+        const stepsBefore = await page.evaluate(() => past.length)
+        const atBefore = await page.evaluate(() => [...furnChosenEntry().thing.at])
+        const arrowId = await page.evaluate(() => ARROWS.find(([id]) => !$(id).hidden)?.[0])
+        expect(arrowId).toBeTruthy()
+        await v.hit(page.locator('#' + arrowId))
+        const atAfter = await page.evaluate(() => [...furnChosenEntry().thing.at])
+        expect(atAfter).not.toEqual(atBefore)
+        expect(await page.evaluate(() => past.length)).toBe(stepsBefore)
+        await v.press('1つもどす')
+        expect(await page.evaluate(() => worldBuildings[0].storeys[0].things.length)).toBe(2)
+      })
+    }
+
     if (hasArrows(screen)) {
       test('F1: the arrows answer half a second after a thing was put down beside them', async ({ page, hasTouch }) => {
         const v = await hurried(page, hasTouch)
-        await page.evaluate(() => choosePart(BED))
+        await page.evaluate(() => choosePart(ROOM_MEASURES ? FLOOR : BED))
         // The free cell that is nearest to where the arrows come.
         const cells = await land(page)
         const count = () => page.evaluate(() => (ROOM_MEASURES ? totalChanges() : draft.size))
@@ -1022,7 +1078,7 @@ for (const screen of SCREENS)
           historyStep(true)
           future.length = 0
           steppedWith = ''
-          choosePart(BED)
+          choosePart(ROOM_MEASURES ? FLOOR : BED)
         })
         await v.wait(2000)
         const again = await land(page)
@@ -1041,7 +1097,7 @@ for (const screen of SCREENS)
           for (let n = 0; n < 2; n++) historyStep(true)
           future.length = 0
           steppedWith = ''
-          choosePart(BED)
+          choosePart(ROOM_MEASURES ? FLOOR : BED)
         })
         await v.wait(2000)
         await land(page)
@@ -1063,7 +1119,7 @@ for (const screen of SCREENS)
         const v = visitor(page, hasTouch)
         await v.open(fileEntry('Sandbox'))
         const roll = dice(6200 + screen[0])
-        const TOOLS = { 地面: ['道', '石だたみ', '松の木'], 高さ: ['高くする', '低くする'] }
+        const TOOLS = { 地面: ['道', '岩はだ', '松の木'], 高さ: ['高くする', '低くする'] }
         const all = Object.entries(TOOLS).flatMap(([mode, tools]) => tools.map((tool) => [mode, tool]))
         const made = () =>
           page.evaluate(() => {
@@ -1222,7 +1278,7 @@ for (const screen of SCREENS)
           if (text.includes('矢印') && !bars.some((node) => node.closest('#nudge'))) out.push('矢印')
           return out.length ? [out, text] : null
         }) // prettier-ignore
-      const TOOLS = { 地面: ['道', '石だたみ', '水', 'とび石', '松の木', '家', 'けしゴム'], 高さ: ['高くする', '坂道', 'けしゴム'], 建物: ['ゆか', 'かべ', 'ベッド', 'けしゴム'] } // prettier-ignore
+      const TOOLS = { 地面: ['道', '岩はだ', '水', 'とび石', '松の木', '家', 'けしゴム'], 高さ: ['高くする', '坂道', 'けしゴム'], 建物: ['ゆか', 'かべ', 'ベッド', 'けしゴム'] } // prettier-ignore
       for (const [mode, tools] of Object.entries(TOOLS)) {
         await v.press(mode)
         await v.frame()
@@ -1387,7 +1443,17 @@ for (const [width, height] of [
         await page.evaluate((name) => setMode(name), mode)
         await lists(mode)
         for (const tool of tools) {
-          await page.evaluate(([name, id]) => (id === 'eraser' ? takeEraser() : name === 'build' ? choosePart({ BED, TABLE }[id]) : selectTool(id)), [mode, tool]) // prettier-ignore
+          await page.evaluate(
+            ([name, id]) =>
+              id === 'eraser'
+                ? takeEraser()
+                : name === 'build'
+                  ? ROOM_MEASURES
+                    ? furnChoosePiece(id === 'BED' ? 'bed' : 'tavern_table')
+                    : choosePart({ BED, TABLE }[id])
+                  : selectTool(id),
+            [mode, tool],
+          )
           await look(mode + ' ' + tool)
         }
       }

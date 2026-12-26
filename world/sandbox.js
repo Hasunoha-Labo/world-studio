@@ -12,6 +12,8 @@ const groundTools = { grass: 0, road: 1, water: 3, paving: 5 }
 const objects = { tree: TREE, house: HOUSE, tower: TOWER, fence: FENCE, stones: STONES }
 const draft = new Map(),
   fixed = new Map(),
+  walkProtected = new Map(),
+  entranceCells = [],
   dirty = new Set(),
   past = [],
   future = []
@@ -30,13 +32,45 @@ const MAX_CELLS = 4096
 // are worked on, and how much a view shows that is brought near for it.
 const NEAR = 64,
   WORKING = 42
-const tint = [[147, 189, 119], [193, 114, 64], [203, 168, 103], [31, 154, 179], [], [157, 151, 135]]
+// Rock, cartway and footway are nobody's paint: what stands on them leaves the colour the land has there.
+const tint = [[147, 189, 119], [193, 114, 64], [203, 168, 103], [31, 154, 179], [], [163, 154, 139], [], []]
+const ENTRANCE_TEX_PIXEL = new Uint8Array([8])
+function stampEntrancesOnGpu(x0 = 0, z0 = 0, x1 = W - 1, z1 = H - 1) {
+  if (!entranceCells.length) return
+  gl.activeTexture(gl.TEXTURE0 + 2)
+  gl.bindTexture(gl.TEXTURE_2D, textures[2])
+  let changed = false
+  for (let k = 0; k < entranceCells.length; k++) {
+    const [x, z] = entranceCells[k]
+    if (x < x0 || x > x1 || z < z0 || z > z1) continue
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, z, 1, 1, gl.RED, gl.UNSIGNED_BYTE, ENTRANCE_TEX_PIXEL)
+    changed = true
+  }
+  if (changed) gl.generateMipmap(gl.TEXTURE_2D)
+}
 function initializeDraft(forest, t) {
   initHeights()
   baseCells = soil.slice()
   baseColor = new Uint8Array(t.buffer)
   trees = forest
-  for (const [x, z, , key] of data.features) fixed.set(cell(x, z), key.replace(/[0-9].*$/, ''))
+  for (const [x, z, , key] of data.features) {
+    const kind = key.replace(/[0-9].*$/, '')
+    fixed.set(cell(x, z), kind)
+    if (kind === 'Entrance') entranceCells.push([x, z])
+  }
+  for (const b of data.buildings) {
+    const [bx, bz] = b.at
+    b.storeys[0].rows.forEach((row, rz) => {
+      for (let rx = 0; rx < row.length; rx++) {
+        if (row[rx] !== '_') fixed.set(cell(bx + rx, bz + rz), 'House')
+      }
+    })
+  }
+  // The tools do not shut what the game keeps free. A file that does is opened, and says so when it is saved.
+  for (const { why, door } of gameLand.kept) {
+    const i = cell(...door)
+    if (!locked(i) && !walkProtected.has(i)) walkProtected.set(i, KEPT_WORDS[why])
+  }
 }
 function baseAt(i) {
   return addItem(baseCells[i], trees[i] ? TREE : fixed.get(i) === 'Stones' ? STONES : 0)
@@ -57,14 +91,20 @@ function flatness(i, field = planHeights) {
     d = field[j + W + 2]
   return max(abs(a - b), abs(c - d), abs(a - c), abs(b - d))
 }
+const KEPT_WORDS = {
+  start_blocked: '出発点はふさげません',
+  goods_buried: 'はじめの荷物の場所はふさげません',
+  place_blocked: 'ここはゲームの中で使う場所なので、ふさげません',
+}
+// Whether somebody can step on a cell that holds v.
+const steppedOn = (i, v, field = planHeights) =>
+  stands(v % 8, THING_STANDING[floor(v / 8)] ?? HOUSE, flatness(i, field))
+// What may be on a cell is written once, for the page and for its files (cellRefusal in shared/game-map.mjs). A part of
+// a building stands as a house does.
 function allowed(i, v, field = planHeights) {
-  if (!valid(i) || locked(i) || !Number.isInteger(v) || v < 0) return false
-  const g = v % 8,
-    o = floor(v / 8)
-  if (o === STONES) return g === 3
-  if (![0, 1, 2, 3, 5].includes(g) || o > RUG) return false
-  if (o === 0) return true
-  return g !== 3 && flatness(i, field) <= (o === TREE ? 1 : 0)
+  if (!valid(i) || !Number.isInteger(v) || v < 0 || v >= 8 * (RUG + 1)) return false
+  if (walkProtected.has(i) && !steppedOn(i, v, field)) return false
+  return !cellRefusal(gameLand, ...pos(i), v % 8, THING_STANDING[floor(v / 8)] ?? HOUSE, flatness(i, field))
 }
 function syncDraft() {
   syncHeights()
@@ -129,6 +169,7 @@ function syncDraft() {
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0)
     gl.generateMipmap(gl.TEXTURE_2D)
   }
+  stampEntrancesOnGpu(left, top, right, bottom)
   dirty.clear()
 }
 function drawDraft(x0, z0, x1, z1, span) {
@@ -139,7 +180,7 @@ function drawDraft(x0, z0, x1, z1, span) {
       [x, z] = pos(i)
     if (!o || x < x0 - 1 || x > x1 || z < z0 - 1 || z > z1) continue
     if (o >= FLOOR) {
-      if (!ROOM_MEASURES) drawPart(o, x, z, span)
+      if (!ROOM_MEASURES) drawPart(o, x, z)
       continue
     }
     if (o === TREE && span >= 600) continue
@@ -158,15 +199,18 @@ function ownModel(o, i, span) {
     return [span < 42 ? 'pine' + variant : 'conifer', u, span < 42 ? elevation(u, w) / zoomY : -1, w, variant * 1.57]
   }
   const key = o === HOUSE ? 'House' + variant : o === TOWER ? 'Landmark0' : o === FENCE ? 'Fence1' : 'Stones' + variant
-  return [key + '_0_0_0_0', x, span < 95 ? min(...corners(i).map((j) => heights[j])) : -1, z, 0]
+  return [key + '_0_0_0_0', x, span < 95 ? footOf(i) : -1, z, 0]
 }
+// The step a thing on cell i stands on, also one of the land beside which the ground was changed.
+const footOf = (i) => min(...corners(i).map((j) => heights[j]))
 function setCell(i, value) {
   if (ROOM_MEASURES && savingSetCell(i, value)) return
   if (value === undefined || value === baseAt(i)) draft.delete(i)
   else draft.set(i, value)
   dirty.add(i)
 }
-function commit(changes, levels = new Map(), views = null, buildingsBefore = null) {
+// Every change made by hand becomes a step here. Returns how much furniture went with it, for whoever tells the visitor.
+function commit(changes, levels = new Map(), views = null, buildingsBefore = null, named = worldNames) {
   const elevations = heightDiff(levels)
   const diff = []
   for (const [i, old] of changes) if (old !== draft.get(i)) diff.push([i, old, draft.get(i)])
@@ -174,13 +218,16 @@ function commit(changes, levels = new Map(), views = null, buildingsBefore = nul
     ? savingDiffBuildings(buildingsBefore ?? savingCommittedBuildings, worldBuildings)
     : null
   const moved = views && Object.keys(views.before).some((k) => views.before[k] !== views.after[k])
-  if (!moved && !elevations.length && !diff.length && !buildingsPatch) return
+  const renamed = ['title', 'author'].some((k) => named[k] !== worldNames[k])
+  if (!moved && !renamed && !elevations.length && !diff.length && !buildingsPatch) return 0
+  const lost = buildingsPatch ? savingLostThingsCount(buildingsPatch) : 0
   if (ROOM_MEASURES) savingSyncCommittedBuildings()
   const faded = fade(diff, buildingsPatch)
   past.push({
     diff,
     elevations,
     views,
+    ...(renamed && { names: named }), // those on the other side of the step
     ...(buildingsPatch && { buildings: buildingsPatch }),
     ...(faded.length && { faded }),
   })
@@ -188,12 +235,14 @@ function commit(changes, levels = new Map(), views = null, buildingsBefore = nul
   future.length = 0
   worldChanged()
   request()
+  return lost
 }
 function applyStep(action, undo) {
   for (const [i, old, v] of action.diff) setCell(i, undo ? old : v)
   for (const [j, old, v] of action.elevations) writeHeight(j, undo ? old : v)
   if (ROOM_MEASURES && action.buildings) savingApplyBuildingsStep(action.buildings, undo)
   if (action.views) restoreView(undo ? action.views.before : action.views.after)
+  if (action.names) [worldNames, action.names] = [action.names, worldNames]
   if (action.faded) fadeStep(action.faded, undo)
   if (action.stamp) stampStep(action, undo)
 }
@@ -209,6 +258,7 @@ function historyStep(undo) {
   const action = (undo ? past : future).pop()
   if (!action) return
   placed = null
+  if (ROOM_MEASURES) furnClearChosen()
   applyStep(action, undo)
   ;(undo ? future : past).push(action)
   worldChanged()
@@ -247,7 +297,7 @@ function walkable(i) {
     (g !== 3 || o === STONES) &&
     g !== 4 &&
     (o === 0 || o === STONES || o === FLOOR || o === DOOR || o === RUG) &&
-    flatness(i, planHeights) <= 1
+    !tooSteep(flatness(i, planHeights))
   )
 }
 function pathfind([a, b]) {
@@ -274,7 +324,7 @@ function pathfind([a, b]) {
     for (const next of [x < x1 ? i + 1 : -1, z > z0 ? i - W : -1, x > x0 ? i - 1 : -1, z < z1 ? i + W : -1]) {
       if (next < 0 || !walkable(next) || (ROOM_MEASURES && !roomCanCross(i, next))) continue
       const g = (draft.get(next) ?? baseAt(next)) % 8
-      const alt = cost.get(i) + weight + (g === 1 || g === 5 ? 0 : 1)
+      const alt = cost.get(i) + weight + (g === 1 || g === 5 || g === 6 || g === 7 ? 0 : 1)
       if (parent.has(next) && cost.get(next) <= alt) continue
       if (!parent.has(next)) queue.push(next)
       cost.set(next, alt)
@@ -292,7 +342,10 @@ function canNavigate() {
   return (
     !editing ||
     original ||
-    (!erasing && (building ? viewMode === 'outside' || (viewMode === 'plan' && part === 0) : tool === 'move'))
+    (!erasing &&
+      (building
+        ? viewMode === 'outside' || (viewMode === 'plan' && part === 0 && !(ROOM_MEASURES && furnHasHand()))
+        : tool === 'move'))
   )
 }
 // What was begun, or is moved, goes on as wide as it was; the setting is for what comes next.
@@ -307,6 +360,11 @@ function hit({ offsetX, offsetY }) {
     const owner = pickPart(offsetX, offsetY, x, z)
     if (owner !== null) return owner
   }
+  if (camera.span <= NEAR && !(building && part === STAMP)) {
+    const front = x >= 0 && z >= 0 && x < W && z < H ? elevation(x, z) : 0
+    const house = pickTown(sightLine(offsetX, offsetY), front)
+    if (house) return house.cell
+  }
   return x >= 0 && z >= 0 && x < W && z < H ? cell(floor(x), floor(z)) : null
 }
 function eachTile(i, fn) {
@@ -317,6 +375,8 @@ function eachTile(i, fn) {
 }
 function valueFor(i) {
   if (tool in groundTools) return groundTools[tool]
+  // Water alone would shut a place the game keeps free. So there the stones come with the water under them.
+  if (tool === 'stones' && walkProtected.has(i)) return addItem(groundTools.water, STONES)
   return addItem((draft.get(i) ?? baseAt(i)) % 8, objects[tool])
 }
 function paint(i) {
@@ -334,7 +394,12 @@ function paint(i) {
   }
   const v = valueFor(i)
   if (!allowed(i, v)) {
-    stroke.message = tool === 'stones' ? 'とび石は、水の上にだけ置けます' : '平らな地面にだけ置けます'
+    stroke.message =
+      walkProtected.has(i) && !steppedOn(i, v)
+        ? walkProtected.get(i)
+        : tool === 'stones'
+          ? 'とび石は、水の上にだけ置けます'
+          : '平らな地面にだけ置けます'
     return
   }
   if (!draft.has(i) && (ROOM_MEASURES ? savingChangedCellCount() : draft.size) >= MAX_CELLS) {
@@ -407,6 +472,7 @@ function extendStroke(i) {
 // What a press on the scene does in the current mode. 'view' moves the camera. 'tap' acts when the
 // pointer is released without having moved, and a drag moves the camera. 'draw' starts a stroke.
 function pressKind(e) {
+  if (ROOM_MEASURES && furnHandlesTap(e)) return 'tap'
   if (canNavigate() || e.button !== 0 || e.shiftKey || e.altKey) return 'view'
   if (camera.span > NEAR || (building && !erasing && (walker || part === STAMP))) return 'tap'
   return 'draw'
@@ -429,6 +495,10 @@ function tap(e) {
     notifyEdit('近づきました。' + (erasing ? '消したい' : 'つくりたい') + '所を、もう一度おしてね')
     return
   }
+  if (ROOM_MEASURES && building && !walker && !playing && part === 0 && viewMode === 'plan') {
+    furnTap(e)
+    return
+  }
   const i = hit(e)
   if (i === null) notifyEdit(OUTSIDE)
   else if (playing) playTap(i, e)
@@ -444,6 +514,7 @@ const blankStroke = () => ({
   pointer: null,
   cells: new Map(),
   levels: new Map(),
+  hills: new Set(), // the cells of a hill the eraser went over
   track: [],
   last: null,
   end: null,
@@ -532,17 +603,21 @@ function endStroke(e) {
     if (ROOM_MEASURES) savingRollbackBuildings(completed.buildingsBefore)
   } else {
     if (ROOM_MEASURES && building && !erasing && isWall(part)) roomFillEnclosedRings(completed)
+    if (ROOM_MEASURES) furnClearChosen()
     const before = past.at(-1)
-    commit(completed.cells, completed.levels, null, completed.buildingsBefore)
+    const lost = commit(completed.cells, completed.levels, null, completed.buildingsBefore)
     if (erasing) {
       completed.message = erasedWords(completed)
-      if (ROOM_MEASURES && completed.removedThings > 0) {
-        completed.message += '（関連する家具など ' + completed.removedThings + ' こも片づけました）'
+      const extra = lost - (completed.erased?.directThings ?? 0)
+      if (extra > 0) {
+        completed.message += '（関連する家具など ' + extra + ' こも片づけました）'
       }
     } else if (past.at(-1) === before) completed.message ||= sameWords(completed)
     else {
-      if (ROOM_MEASURES && completed.removedThings > 0 && !completed.message) {
-        completed.message = 'かべが変わったため、家具など ' + completed.removedThings + ' こを片づけました'
+      if (lost > 0) {
+        completed.message = completed.message
+          ? completed.message + '（' + savingLostNote(lost) + '）'
+          : savingLostNote(lost)
       }
       // What changed nothing takes nothing away either: what was made last can still be moved.
       if (completed.touch) rememberPlaced(completed, past.at(-1))
@@ -561,6 +636,7 @@ function editorKey(e) {
   }
   if (building && walkKey(e)) return true
   if (e.key === 'Escape') {
+    if (ROOM_MEASURES && building && furnHandleEscape()) return true
     if (building) toggleBuilding(false)
     else setEditing(false)
     return true
@@ -636,7 +712,7 @@ function drawEditor() {
       base = elevation(x + 0.5, z + 0.5, baseHeights)
     const change = round((h - base) * 100)
     tag.textContent = Number(h.toFixed(2)) + ' m' + (change ? '　' + (change > 0 ? '+' : '') + change + ' cm' : '')
-    tag.classList.toggle('steep', flatness(hover) > 1)
+    tag.classList.toggle('steep', tooSteep(flatness(hover)))
     placeTag(tag, px, py - 22, [[px - 14, py - 14, px + 14, py + 14]])
   }
 }
@@ -696,7 +772,8 @@ const palette = [
   ],
   ['road', '道', 1],
   ['grass', '草地', 0],
-  ['paving', '石だたみ', 4],
+  // A part of its picture where rock, a crack and earth meet: all 12 m of it on a button are a blur.
+  ['paving', '岩はだ', '<image href="' + data.tiles[4] + '" x="-12" y="-8" width="76.8" height="76.8"/>'],
   [
     'water',
     '水',
@@ -778,6 +855,7 @@ function design() {
     revision: data.revision,
     cells: Array.from(draft, ([i, v]) => pos(i).concat(v % 8, floor(v / 8))),
     camera: [camera.x, camera.z, camera.span, camera.a, camera.p],
+    ...worldNames,
   })
 }
 function restoreView(view) {
@@ -786,7 +864,8 @@ function restoreView(view) {
   Object.assign(camera, view)
   bounds()
 }
-function replaceDraft(next, levels = new Map(), view = null, nextBuildings = []) {
+// Puts another world in the place of this one, with the names it has, as one step.
+function replaceDraft(next, levels = new Map(), view = null, nextBuildings = [], names = NO_NAMES) {
   compare(false)
   const was = { ...camera }
   const previous = new Map(raised)
@@ -804,63 +883,24 @@ function replaceDraft(next, levels = new Map(), view = null, nextBuildings = [])
   }
   if (ROOM_MEASURES) savingReplaceBuildings(nextBuildings)
   if (view) restoreView(view)
-  commit(old, previous, view ? { before: was, after: { ...camera } } : null, buildingsBefore)
+  const named = worldNames
+  worldNames = names
+  commit(old, previous, view ? { before: was, after: { ...camera } } : null, buildingsBefore, named)
   $('project').close()
   request()
 }
-let readGeneration = 0
-// The cells, heights and view of a saved design, or why it cannot be used on this map.
-function readDesign(text) {
-  if (ROOM_MEASURES) return savingReadDesign(text)
-  try {
-    if (text.length > 500000) throw Error()
-    const d = JSON.parse(text),
-      next = new Map()
-    if (![1, 2, 3].includes(d.version) || d.seed !== data.seed || d.revision !== data.revision) {
-      return { error: '別の地図でつくった世界なので、ここでは読めません。いまの世界はそのままです。' }
-    }
-    const levels = new Map(),
-      candidate = baseHeights.slice(),
-      empty = new Map()
-    const rows = d.version === 1 ? [] : d.heights
-    if (!Array.isArray(rows) || rows.length > MAX_CORNERS) throw Error()
-    for (const row of rows) {
-      if (!Array.isArray(row) || row.length !== 3 || !row.every(Number.isInteger)) throw Error()
-      const [x, z, h] = row,
-        j = corner(x, z)
-      if (x < 0 || x > W || z < 0 || z > H || h < 0 || h > HEIGHT_LIMIT || levels.has(j) || protectedCorner(j, empty))
-        throw Error()
-      levels.set(j, h)
-      candidate[j] = h
-    }
-    const ok = (x, z) => Number.isInteger(x) && Number.isInteger(z) && x >= 0 && x < W && z >= 0 && z < H
-    if (!Array.isArray(d.cells) || d.cells.length > MAX_CELLS) throw Error()
-    for (const row of d.cells) {
-      if (!Array.isArray(row) || row.length !== 4) throw Error()
-      const [x, z, g, o] = row,
-        i = cell(x, z)
-      if (
-        !ok(x, z) ||
-        !Number.isInteger(g) ||
-        g < 0 ||
-        g > 5 ||
-        !Number.isInteger(o) ||
-        o < 0 ||
-        o > (d.version === 3 ? RUG : STONES)
-      )
-        throw Error()
-      const v = addItem(g, o)
-      if (next.has(i) || !allowed(i, v, candidate)) throw Error()
-      next.set(i, v)
-    }
-    // The view never decides whether a world can be read. bounds() brings it where it may be.
-    const seen = Array.isArray(d.camera) && d.camera.length === 5 && d.camera.every(Number.isFinite)
-    const [x, z, span, a, p] = seen ? d.camera : townView()
-    return { next, levels, view: { x, z, span, a: a % (2 * PI), p } }
-  } catch {
-    return { error: 'つくった世界として読めませんでした。いまの世界はそのままです。' }
-  }
+// Whether a file says that it was made on another land than this: a world, a work with its place, or a
+// map file of the game each name the land in their own way.
+function isOtherLand(d) {
+  const here = { seed: data.seed, revision: data.revision, fingerprint: data.land.fingerprint }
+  return [d, d?.land, d?.place].some(
+    (about) =>
+      about &&
+      typeof about === 'object' &&
+      Object.keys(here).some((k) => about[k] !== undefined && about[k] !== here[k]),
+  )
 }
+let readGeneration = 0
 function loadDesign() {
   if (stroke || !$('project').open) return
   ++readGeneration
@@ -869,14 +909,27 @@ function loadDesign() {
     $('error').textContent = read.error
     return
   }
-  replaceDraft(read.next, read.levels, read.view, read.buildings ?? [])
+  const before = past.at(-1)
+  replaceDraft(read.next, read.levels, read.view, read.buildings, read.names)
+  const step = past.at(-1)
+  if (step === before) {
+    notifyEdit('いまの世界と同じファイルでした')
+    return
+  }
+  // A map of the game does not say from where it was seen: what it changed is brought into view.
+  const cells = stepCells(step)
+  if (!read.view && cells.size) bringIntoView(cells)
   notifyEdit('読みこみました。ちがったら「1つもどす」で前にもどせるよ')
 }
 // The questions of the dialog of the world's file, each in the place of the button that asks for it.
 // `leftDrop` is about what lies on this device and cannot be opened here.
 const PROJECT_ASKS = {
   reset: {
-    text: () => 'つくった建物も、地面も、高さも、ぜんぶ消して、はじめの地図にします。消す？',
+    text: () =>
+      'つくった建物も、地面も、高さも、' +
+      (worldNames.title && '地図の名前も、') +
+      (worldNames.author && '作者も、') +
+      'ぜんぶ消して、はじめの地図にします。消す？',
     run: () => {
       replaceDraft(new Map())
       notifyEdit('ぜんぶ消して、はじめの地図にしました。ちがったら「1つもどす」で前にもどせるよ')
@@ -959,21 +1012,8 @@ function setupEditor() {
   }
   $('back').onclick = () => setEditing(false)
   $('size').onchange = request
-  $('files').onclick = () => {
-    if (stroke) return
-    ++readGeneration
-    stop()
-    $('json').value = design()
-    $('error').textContent = ''
-    $('keeps').textContent =
-      store && !worldFull
-        ? 'つづきはこの端末に自動で残ります。別の端末で使うときは、ファイルに保存してください。'
-        : 'いまは、つづきをこの端末に残せていません。ページを閉じる前に、ファイルに保存してください。'
-    $('project').querySelector('details').open = false
-    showLeft()
-    openDialog($('project'))
-  }
-  $('save').onclick = () => saveFile(design(), 'goccha-seed' + data.seed + '-draft.json')
+  $('files').onclick = openWorldFileDialog
+  wireWorldFile()
   $('leftSave').onclick = () => saveFile(leftText(), 'goccha-left.json')
   $('leftDrop').onclick = () => askProject('leftDrop')
   $('leftBack').onclick = returnLeft

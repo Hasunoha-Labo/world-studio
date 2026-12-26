@@ -14,7 +14,14 @@ import vm from 'node:vm'
 import { transform } from 'esbuild'
 
 import { readWalls } from '../../world/shared/building.mjs'
-import { GAME_SUPPORT, isValidMapName, toGameMap } from '../../world/shared/game-map.mjs'
+import {
+  checkMapName,
+  cleanMapName,
+  fromGameMap,
+  GAME_SUPPORT,
+  isValidMapName,
+  toGameMap,
+} from '../../world/shared/game-map.mjs'
 import { random } from './samples.mjs'
 
 const KIT_DIR = fileURLToPath(new URL('../../world/kit/', import.meta.url))
@@ -601,5 +608,164 @@ describe('immutability, determinism, versions, edge inputs, and compat.json brow
     )
     assert.equal(out.ok, true)
     assert.equal(api.isValidMapName('テスト'), true)
+  })
+})
+
+describe('fromGameMap, cleanMapName, checkMapName, and cartway/footway handling', () => {
+  test('cleanMapName strips forbidden control/bidi/surrogate chars and checkMapName counts code points', () => {
+    assert.deepEqual(checkMapName(''), { ok: true, length: 0, tooLong: false, badChars: false })
+    assert.deepEqual(checkMapName('🏠'.repeat(60)), { ok: true, length: 60, tooLong: false, badChars: false })
+    assert.deepEqual(checkMapName('🏠'.repeat(61)), { ok: false, length: 61, tooLong: true, badChars: false })
+    const dirty = 'みなと\u202eの\x07地図\u200e\u2066\ud800'
+    assert.equal(checkMapName(dirty).badChars, true)
+    const cleaned = cleanMapName(dirty)
+    assert.equal(cleaned.removed, true)
+    assert.equal(cleaned.text, 'みなとの地図')
+    assert.equal(isValidMapName(cleaned.text), true)
+    assert.deepEqual(cleanMapName('そのままの題名'), { text: 'そのままの題名', removed: false })
+  })
+
+  test('fromGameMap round-trips every accepted goccha.map from game-map-answers.json and handles omitted optional fields', () => {
+    const newLand = landsById.get('new-land-town')
+    assert.ok(newLand, 'new-land-town land exists')
+    const rtCases = answersData.cases.filter(
+      (c) => !c.studio_parity && !c.name.startsWith('building-') && c.answer.full?.stage === 'ok' && c.map_text,
+    )
+    assert.ok(rtCases.length >= 6)
+    for (const c of rtCases) {
+      const land = landsById.get(c.land_id)
+      const parsed = fromGameMap(c.map_text, { land })
+      assert.equal(parsed.ok, true, `${c.name}: fromGameMap failed: ${JSON.stringify(parsed)}`)
+      const again = toGameMap(
+        { version: 4, seed: land.seed, heights: parsed.heights, cells: parsed.cells, buildings: [] },
+        { land, catalog, title: parsed.title, author: parsed.author },
+      )
+      assert.equal(again.ok, true, `${c.name}: re-export failed: ${JSON.stringify(again.refusals)}`)
+      assert.equal(again.gameAcceptsToday, true)
+    }
+
+    // Minimal hand-edited goccha.map (omits title, author, heights, ground, standing, buildings).
+    const minimal = JSON.stringify({
+      format: 'goccha.map',
+      version: 1,
+      land: { seed: newLand.seed, fingerprint: newLand.fingerprint },
+      ground: [[4, 4, 'dirt']],
+    })
+    const resMin = fromGameMap(minimal, { land: newLand })
+    assert.equal(resMin.ok, true)
+    assert.equal(resMin.title, '')
+    assert.equal(resMin.author, '')
+    assert.deepEqual(resMin.heights, [])
+    assert.deepEqual(resMin.cells, [[4, 4, 2, 0]])
+  })
+
+  // The studio opens what the game plays, as the game has it, and nothing the game would not read or not draw.
+  test('files written by hand: opened and refused as the game does, and what is opened is the same map', () => {
+    assert.ok(answersData.files.length >= 20)
+    const taken = answersData.files.filter((f) => f.answer.stage === 'ok')
+    assert.ok(taken.length >= 6 && taken.length < answersData.files.length)
+    for (const file of answersData.files) {
+      const land = landsById.get(file.land_id)
+      const got = fromGameMap(file.text, { land })
+      assert.equal(got.ok, file.answer.stage === 'ok', `${file.name}: ${JSON.stringify(got)}`)
+      if (!got.ok) continue
+      const { changed_cells: cells, changed_corners: corners } = file.answer.result
+      assert.deepEqual([got.cells.length, got.heights.length], [cells, corners], file.name)
+      const again = toGameMap(
+        { version: 4, seed: land.seed, heights: got.heights, cells: got.cells, buildings: [] },
+        { land, catalog, title: got.title, author: got.author },
+      )
+      assert.equal(again.gameAcceptsToday, true, `${file.name}: ${JSON.stringify(again.refusals)}`)
+      const back = fromGameMap(again.text, { land })
+      assert.deepEqual(back, got, `${file.name}: the same map a second time`)
+    }
+  })
+
+  test('the file for the studio alone is of a format the game leaves off its list of maps', () => {
+    const { listed } = answersData.files.find((f) => f.name === 'kept-by-the-studio').answer
+    const bare = answersData.files.find((f) => f.name === 'kept-by-the-studio-without-its-format').answer
+    assert.deepEqual([listed, bare.listed], [false, true])
+  })
+
+  test('a way that is shut: names what shuts it, all of it the visitor’s own, and each cell of a thin wall opens it', () => {
+    const between = (dice, low, high) => low + dice.below(high - low + 1)
+    const r = random(20261226)
+    for (let t = 0; t < 60; t++) {
+      const target = [between(r, 20, 28), between(r, 20, 28)]
+      const land = flatLand(32, 32, {
+        start: [4, 4],
+        goods: [[4, 5]],
+        sites: [{ at: target, door: target, kind: 'crypt', duty: 'reach' }],
+      })
+      const [cx, cz] = r.chance(0.5) ? land.start : target
+      const [left, top, right, bottom] = [
+        cx - between(r, 1, 3),
+        cz - between(r, 1, 3),
+        cx + between(r, 1, 3),
+        cz + between(r, 2, 3),
+      ]
+      const ring = []
+      for (let z = top; z <= bottom; z++)
+        for (let x = left; x <= right; x++)
+          if (x === left || x === right || z === top || z === bottom) ring.push([x, z, ...r.pick([[3, 0], [0, 4], [1, 1]])]) // prettier-ignore
+      // Something elsewhere that shuts nothing.
+      const cells = [...ring, [12, 14, 3, 0], [13, 14, 3, 0]]
+      const map = (some) =>
+        toGameMap({ version: 4, seed: land.seed, heights: [], cells: some, buildings: [] }, { land, catalog })
+      const refusal = map(cells).refusals.find((x) => x.reason === 'tomb_cut_off')
+      assert.ok(refusal, `ring ${t} shuts the way`)
+      const sides = ring.filter(([x, z]) => !((x === left || x === right) && (z === top || z === bottom)))
+      assert.deepEqual(new Set(refusal.barrier.map(String)), new Set(sides.map(([x, z]) => `${x},${z}`)), `ring ${t}`)
+      const [ox, oz] = r.pick(refusal.barrier)
+      const opened = map(cells.filter(([x, z]) => x !== ox || z !== oz))
+      assert.deepEqual(opened.refusals, [], `ring ${t} opened at ${ox},${oz}`)
+    }
+  })
+
+  test('fromGameMap refuses damaged, work, non-map, old-land, unknown fields, buildings, unknown ground/standing, protected, unsupported', () => {
+    const land = landsById.get('new-land-town')
+    const base = {
+      format: 'goccha.map',
+      version: 1,
+      title: 'テスト',
+      author: 'みなと',
+      land: { seed: land.seed, fingerprint: land.fingerprint },
+      heights: [],
+      ground: [],
+      standing: [],
+      buildings: [],
+    }
+    const read = (obj, opts = {}) => fromGameMap(typeof obj === 'string' ? obj : JSON.stringify(obj), { land, ...opts })
+
+    assert.equal(read('{broken').reason, 'damaged')
+    assert.equal(read('[]').reason, 'damaged')
+    assert.equal(read({ format: 'goccha.building', version: 1 }).reason, 'work_file')
+    assert.equal(read({ hello: 'world' }).reason, 'not_map')
+    assert.equal(read({ ...base, version: 2 }).reason, 'version')
+    assert.equal(read({ ...base, extra: 1 }).reason, 'unknown_field')
+    assert.equal(read({ ...base, land: { seed: land.seed, fingerprint: '0000000000000000' } }).reason, 'other_land')
+    assert.equal(read({ ...base, title: 'a'.repeat(61) }).reason, 'name')
+    assert.equal(read({ ...base, author: 'a\u202eb' }).reason, 'name')
+    assert.equal(
+      read({ ...base, buildings: [{ at: [2, 2], use: 'house', storeys: [{ rows: ['###', '#d#'] }] }] }).reason,
+      'buildings_unsupported',
+    )
+    assert.equal(read({ ...base, ground: [[4, 4, 'cartway']] }).reason, 'unknown_ground')
+    assert.equal(read({ ...base, ground: [[4, 4, 'lava']] }).reason, 'unknown_ground')
+    assert.equal(read({ ...base, standing: [[4, 4, 'entrance']] }).reason, 'unknown_standing')
+    // What every object of JavaScript has is no name either, and neither is a number that a list would take.
+    for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', '0', '']) {
+      assert.equal(read({ ...base, ground: [[4, 4, name]] }).reason, 'unknown_ground', name)
+      assert.equal(read({ ...base, standing: [[4, 4, name]] }).reason, 'unknown_standing', name)
+    }
+    for (const value of [0, 1, null, ['road'], {}, true]) {
+      assert.equal(read({ ...base, ground: [[4, 4, value]] }).reason, 'unreadable')
+      assert.equal(read({ ...base, standing: [[4, 4, value]] }).reason, 'unreadable')
+    }
+    assert.equal(read({ ...base, ground: [[8, 8, 'road']] }).reason, 'protected')
+    assert.equal(read({ ...base, heights: [[8, 8, 5]] }).reason, 'protected')
+    assert.equal(read({ ...base, standing: [[4, 4, 'stones']] }).reason, 'unsupported')
+    assert.equal(read({ ...base, ground: [[4, 4, 'water']], standing: [[4, 4, 'tree']] }).reason, 'unsupported')
+    assert.equal(read('x'.repeat(500_001)).reason, 'too_large')
   })
 })

@@ -18,7 +18,13 @@ const COMPAT = '__compat'
 const TABLE = here + 'compat.json'
 const read = (name) => readFileSync(here + name, 'utf8')
 const files = (end) => readdirSync(here).filter((name) => name.endsWith(end) && !name.startsWith('Goccha-'))
-const SCRIPTS = [...files('.js'), 'shared/work.mjs', 'shared/exterior.mjs', 'shared/building.mjs']
+const SCRIPTS = [
+  ...files('.js'),
+  'shared/work.mjs',
+  'shared/exterior.mjs',
+  'shared/building.mjs',
+  'shared/game-map.mjs',
+]
 const MARKUP = files('.html').filter((name) => !/region|inline/.test(name))
 
 export const table = () => JSON.parse(read('compat.json'))

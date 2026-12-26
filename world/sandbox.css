@@ -137,7 +137,8 @@ button:disabled {
   height: 30px;
   object-fit: cover;
 }
-#palette img {
+#palette img,
+#palette [data-tool='paving'] svg {
   clip-path: polygon(50% 10%, 100% 36%, 100% 65%, 50% 91%, 0 65%, 0 36%);
   filter: brightness(1.22);
 }
@@ -148,7 +149,7 @@ button:disabled {
   border-radius: 0;
 }
 #project {
-  width: min(420px, 95%);
+  width: min(440px, calc(100% - 16px));
   color: #133e42;
   border: none;
   border-radius: 20px;
@@ -164,16 +165,96 @@ button:disabled {
   font-size: 17px;
 }
 #projectBody {
-  padding: 0 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 18px 18px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 #project p {
+  margin: 0;
   font-size: 13px;
   color: #416261;
+  overflow-wrap: anywhere;
+}
+#project #mapMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#project .field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  font-weight: 650;
+  color: #133e42;
+}
+#project .field small {
+  margin-left: 4px;
+  font-weight: 500;
+  color: #416261;
+}
+#project .field small.over {
+  color: #a24225;
+  font-weight: 650;
+}
+#project input[type='text'] {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  /* 16px: a smaller field makes iOS Safari zoom the page when it is tapped. */
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  color: #133e42;
+  background-color: white;
+  border: 1px solid #bdd0cf;
+  border-radius: 10px;
+  box-sizing: border-box;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#project .mapNote {
+  font-size: 12px;
+  color: #416261;
+}
+#project .mapCallout {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: #fff7e6;
+}
+#project .mapCallout[hidden] {
+  display: none;
+}
+#project .mapCallout p {
+  color: #5a3800;
+  font-weight: 600;
+}
+#project .mapCallout.bad {
+  background: #fbeee9;
+}
+#project .mapCallout.bad p {
+  color: #8b2e16;
+}
+#project .mapCallout.info {
+  background: #eef6f4;
+}
+#project .mapCallout.info p {
+  color: #133e42;
+}
+#project #mapShowSpot {
+  background: white;
+  color: #8b2e16;
+  border: 1px solid #d9a899;
 }
 #project textarea {
   width: 100%;
+  box-sizing: border-box;
   resize: vertical;
   border: 1px solid #bdd0cf;
   border-radius: 8px;
@@ -184,10 +265,13 @@ button:disabled {
   -webkit-user-select: text;
 }
 #project .fileActions {
+  flex-wrap: wrap;
   gap: 6px;
 }
 #project button {
   background: #e8f2ee;
+  max-width: 100%;
+  white-space: normal;
 }
 @media (hover: hover) {
   #project button:hover {
@@ -200,8 +284,8 @@ button:disabled {
   color: white;
 }
 #project #leftover {
-  margin: 8px 0 16px;
-  padding: 2px 12px 12px;
+  margin: 4px 0 8px;
+  padding: 8px 12px 12px;
   border-radius: 12px;
   background: #f0f6f4;
 }
@@ -211,6 +295,19 @@ button:disabled {
 #project :is(#reset, #leftDrop) {
   color: #a24225;
   margin-left: auto;
+}
+@media (max-height: 480px) {
+  #project label.field {
+    display: grid;
+    grid-template-columns: 5.5em 1fr;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  #project label.field small {
+    display: block;
+    margin-left: 0;
+    font-size: 11px;
+  }
 }
 #palette #amount {
   min-width: 78px;

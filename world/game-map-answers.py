@@ -2,10 +2,10 @@
 
     python3 world/game-map-answers.py [checkout] [ref]
 
-`site/test/game-map-answers.json` holds the telling cases (lands, studio saves, generated maps,
-and expected Rust answers). Reads goccha-v2 strictly via `git show` / `git archive`, compiles a
+`site/test/game-map-answers.json` holds the telling cases (lands, studio saves, generated maps, files
+written by hand, and expected Rust answers). Reads goccha-v2 strictly via `git show` / `git archive`, compiles a
 small Rust runner in a temporary/scratch workspace outside both repositories' sources, and writes
-the game's own answers (`Map::read`, `Map::write`, `Land::draw`, `Building::read`, `Plan::walls`)
+the game's own answers (`Map::read`, `Map::write`, `Map::claims`, `Land::draw`, `Building::read`, `Plan::walls`)
 back into `site/test/game-map-answers.json`.
 """
 
@@ -24,7 +24,7 @@ from typing import Never
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 DEFAULT_OUT = ROOT / "site/test/game-map-answers.json"
-DEFAULT_REF = "6e2ae2e4925da0ded48e62dd4f9195e1be43cce1"
+DEFAULT_REF = "29e1dbf444a56f1d1f1c6ae886ebe7a4e6c02880"
 
 RUNNER_RS = """\
 use goccha_map::{
@@ -291,6 +291,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "name": case.name,
             "studio_write": studio_write,
             "full": full_answer,
+            "listed": case.map_text.as_ref().map(|text| Map::claims(text.as_bytes())),
             "stripped": stripped_answer,
             "buildings": buildings_answers,
         }));
@@ -481,8 +482,15 @@ def run_rust_verifier(checkout: Path, ref: str, payload_obj: dict, target_dir: P
             )
         else:
             cases_expanded.append(case)
+    # Files as somebody might have written them by hand: only what the game says of them is kept.
+    cases_expanded += [
+        {"name": f"file:{file['name']}", "land_id": file["land_id"], "map_text": file["text"]}
+        for file in payload_obj["files"]
+    ]
 
-    archive = git_bytes(checkout, "archive", "--format=tar", commit, "Cargo.toml", "Cargo.lock", "crates/map")
+    archive = git_bytes(
+        checkout, "archive", "--format=tar", commit, "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "crates/map"
+    )
     with tempfile.TemporaryDirectory(prefix="goccha-game-map-answers-") as tmp:
         root = Path(tmp)
         with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as tar:
@@ -555,6 +563,9 @@ def main(argv: list[str] | None = None) -> None:
         land["fingerprint"] = out["fingerprints"][land["id"]]
     for case in existing["cases"]:
         case["answer"] = by_name[case["name"]]
+    for file in existing["files"]:
+        said = by_name[f"file:{file['name']}"]
+        file["answer"] = {**said["full"], "listed": said["listed"]}
     existing["commit"] = commit
 
     args.out.write_text(json.dumps(existing, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
