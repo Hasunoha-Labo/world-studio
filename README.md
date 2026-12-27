@@ -4,6 +4,10 @@ English · [日本語](README.ja.md) · [goccha-v2](https://github.com/Hasunoha-
 
 World Studio is the terrain and building editor we are developing for goccha-v2, a voxel simulation adventure built around a world model. We also want people making their first game to use the same tools. Build a room, place something for a friend to find, then see where they walked and revise the design.
 
+| Drawn in World Studio | The same road in the game |
+| --- | --- |
+| ![A road, pine trees and a fence drawn beyond the last houses of the town](docs/images/drawn-in-studio.jpg) | ![A person in a red cape stands where the drawn road meets the paved street](docs/images/walked-in-game.jpg) |
+
 ## Try the editor
 
 [Download the offline preview (HTML, about 3.5 MB)](https://github.com/Hasunoha-Labo/world-studio/releases/download/offline-2026-12-26/Goccha-Build.html?download=1)
